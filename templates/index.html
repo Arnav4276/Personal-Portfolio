@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Arnav Singh | AI Builder</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;500;700&family=Fira+Code:wght@400;600&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    
+    <style>
+        :root { --bg-dark: #050505; --accent-red: #cc0000; --accent-glow: rgba(204, 0, 0, 0.4); --text-main: #f3f3f3; }
+        body { background-color: var(--bg-dark); color: var(--text-main); font-family: 'Space Grotesk', sans-serif; overflow-x: hidden; }
+        .code-font { font-family: 'Fira Code', monospace; }
+
+        .glitch { position: relative; color: white; z-index: 1; display: inline-block; }
+        .glitch::before, .glitch::after { content: attr(data-text); position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: var(--bg-dark); }
+        .glitch::before { left: 2px; text-shadow: -2px 0 red; clip: rect(24px, 550px, 90px, 0); animation: glitch-anim-2 3s infinite linear alternate-reverse; z-index: -1; }
+        .glitch::after { left: -2px; text-shadow: -2px 0 blue; clip: rect(85px, 550px, 140px, 0); animation: glitch-anim 2.5s infinite linear alternate-reverse; z-index: -2; }
+        @keyframes glitch-anim { 0% { clip: rect(10px, 9999px, 44px, 0); } 100% { clip: rect(65px, 9999px, 12px, 0); } }
+        @keyframes glitch-anim-2 { 0% { clip: rect(50px, 9999px, 80px, 0); } 100% { clip: rect(15px, 9999px, 90px, 0); } }
+
+        .image-wrapper { position: relative; border-radius: 2.5rem; box-shadow: 0 0 50px var(--accent-glow); border: 1px solid #333; }
+        .image-wrapper::after { content: ''; position: absolute; inset: 0; border-radius: 2.5rem; box-shadow: inset 0 0 80px #000; pointer-events: none; }
+
+        .type-cursor { display: inline-block; width: 3px; height: 1em; background-color: var(--accent-red); animation: blink 1s step-end infinite; vertical-align: middle; }
+        @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
+
+        .stat-card, .cert-card, .project-card { background: #0a0a0a; border: 1px solid #222; border-radius: 1rem; transition: all 0.3s ease; position: relative; overflow: hidden; }
+        .stat-card:hover, .cert-card:hover, .project-card:hover { border-color: var(--accent-red); transform: translateY(-5px); box-shadow: 0 10px 30px var(--accent-glow); }
+        .stat-card::before { content: ''; position: absolute; top: 0; left: -100%; width: 100%; height: 2px; background: var(--accent-red); transition: left 0.5s; }
+        .stat-card:hover::before { left: 0; }
+
+        .timeline-container { position: relative; max-w: 1200px; margin: 0 auto; }
+        .timeline-container::after { content: ''; position: absolute; width: 4px; background: #222; top: 0; bottom: 0; left: 50%; margin-left: -2px; border-radius: 2px; }
+        .timeline-item { padding: 10px 40px; position: relative; width: 50%; box-sizing: border-box; }
+        .timeline-item:nth-child(odd) { left: 0; text-align: right; }
+        .timeline-item:nth-child(even) { left: 50%; }
+        .timeline-item::after { content: ''; position: absolute; width: 20px; height: 20px; right: -10px; background: var(--bg-dark); border: 4px solid var(--accent-red); top: 25px; border-radius: 50%; z-index: 1; box-shadow: 0 0 15px var(--accent-glow); }
+        .timeline-item:nth-child(even)::after { left: -10px; }
+        .timeline-content { padding: 20px; background: #0a0a0a; border: 1px solid #222; border-radius: 12px; transition: 0.3s; }
+        .timeline-content:hover { border-color: var(--accent-red); }
+
+        @media screen and (max-width: 768px) {
+            .timeline-container::after { left: 31px; }
+            .timeline-item { width: 100%; padding-left: 70px; padding-right: 25px; text-align: left; }
+            .timeline-item:nth-child(odd) { left: 0; }
+            .timeline-item:nth-child(even) { left: 0; }
+            .timeline-item::after { left: 21px; }
+        }
+        
+        .form-input { background: #0a0a0a; border: 1px solid #333; color: white; width: 100%; padding: 12px 16px; border-radius: 8px; outline: none; transition: 0.3s; }
+        .form-input:focus { border-color: var(--accent-red); box-shadow: 0 0 10px var(--accent-glow); }
+        
+        #chat-messages::-webkit-scrollbar { width: 6px; }
+        #chat-messages::-webkit-scrollbar-track { background: #111; }
+        #chat-messages::-webkit-scrollbar-thumb { background: #333; border-radius: 10px; }
+        
+        .markdown-body p { margin-bottom: 0.5rem; }
+        .markdown-body ul { list-style-type: disc; margin-left: 1.5rem; margin-bottom: 0.5rem; }
+        .markdown-body strong { color: #fff; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+    <nav class="fixed w-full z-50 bg-[#050505]/90 backdrop-blur-md border-b border-[#222]">
+        <div class="max-w-7xl mx-auto px-6 h-20 flex items-center justify-between">
+            <span class="font-bold text-2xl tracking-widest text-white">ARNAV<span class="text-[#cc0000]">.</span></span>
+            <div class="hidden md:flex space-x-6 text-sm font-semibold tracking-widest text-gray-400">
+                <a href="#intro" class="hover:text-white transition">INTRO</a>
+                <a href="#about" class="hover:text-white transition">ABOUT</a>
+                <a href="#journey" class="hover:text-white transition">JOURNEY</a>
+                <a href="#skills" class="hover:text-white transition">SKILLS</a>
+                <a href="#work" class="hover:text-white transition">WORK</a>
+                <a href="#contact" class="hover:text-white transition">CONTACT</a>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Intro Section -->
+    <section id="intro" class="min-h-screen flex items-center justify-center pt-24 px-6 relative">
+        <div class="max-w-7xl mx-auto grid md:grid-cols-2 gap-12 items-center z-10 w-full">
+            <div class="order-2 md:order-1 text-left">
+                <p class="text-[#cc0000] font-bold tracking-widest mb-2 code-font">>> HELLO_WORLD</p>
+                <h1 class="text-5xl md:text-7xl font-black mb-4 text-white glitch" data-text="ARNAV SINGH">ARNAV SINGH</h1>
+                
+                <h2 class="text-xl md:text-2xl font-light text-gray-400 mb-6 h-8">
+                    > <span id="typing-text" class="text-white font-medium"></span><span class="type-cursor"></span>
+                </h2>
+                
+                <p class="text-gray-400 text-[15px] mb-8 leading-relaxed text-justify max-w-xl border-l-2 border-[#222] pl-4 hover:border-[#cc0000] transition-colors duration-300">
+                    {{ data.personal.intro }}
+                </p>
+                
+                <div class="flex flex-wrap items-center gap-6">
+                    <a href="mailto:{{ data.personal.email }}" class="text-3xl text-gray-400 hover:text-[#cc0000] transition transform hover:scale-110" title="Send Email"><i class="fas fa-envelope"></i></a>
+                    <a href="{{ data.personal.linkedin }}" target="_blank" class="text-3xl text-gray-400 hover:text-[#cc0000] transition transform hover:scale-110" title="LinkedIn"><i class="fab fa-linkedin"></i></a>
+                    <a href="{{ data.personal.github }}" target="_blank" class="text-3xl text-gray-400 hover:text-[#cc0000] transition transform hover:scale-110" title="GitHub"><i class="fab fa-github"></i></a>
+                    <a href="/download/resume" class="border border-[#cc0000] bg-[#cc0000]/10 text-[#cc0000] hover:bg-[#cc0000] hover:text-white font-bold py-3 px-6 rounded-lg transition duration-300 flex items-center gap-2">
+                        <i class="fas fa-download"></i> DOWNLOAD RESUME
+                    </a>
+                </div>
+            </div>
+            <div class="order-1 md:order-2 flex justify-center">
+                <div class="image-wrapper w-3/4 md:w-full max-w-sm" data-tilt data-tilt-max="5" data-tilt-speed="400">
+                    <img src="{{ url_for('static', filename='profile.png') }}" alt="Arnav Singh" class="w-full h-auto rounded-[2.5rem] object-cover grayscale-[10%] hover:grayscale-0 transition duration-500">
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- About Section -->
+    <section id="about" class="py-24 bg-[#0a0a0a] border-y border-[#1a1a1a]">
+        <div class="max-w-7xl mx-auto px-6">
+            <h2 class="text-3xl font-black mb-12 text-center tracking-widest"><span class="text-[#cc0000]">/</span> ABOUT_DATA</h2>
+            <div class="grid grid-cols-2 md:grid-cols-5 gap-6 text-center" id="stats-container">
+                <div class="stat-card p-6 flex flex-col justify-center">
+                    <i class="fab fa-github text-3xl text-gray-500 mb-3"></i>
+                    <h3 class="text-3xl font-black text-white mb-2 counter" data-target="0" id="stat-commits">0</h3>
+                    <p class="text-[11px] font-bold text-gray-400 tracking-widest">COMMITS</p>
+                </div>
+                <div class="stat-card p-6 flex flex-col justify-center">
+                    <i class="fas fa-code-branch text-3xl text-gray-500 mb-3"></i>
+                    <h3 class="text-3xl font-black text-white mb-2 counter" data-target="0" id="stat-repos">0</h3>
+                    <p class="text-[11px] font-bold text-gray-400 tracking-widest">REPOSITORIES</p>
+                </div>
+                <div class="stat-card p-6 flex flex-col justify-center">
+                    <i class="fab fa-linkedin text-3xl text-gray-500 mb-3"></i>
+                    <h3 class="text-3xl font-black text-white mb-2 counter" data-target="0" id="stat-certs">0</h3>
+                    <p class="text-[11px] font-bold text-gray-400 tracking-widest">CERTIFICATES</p>
+                </div>
+                <div class="stat-card p-6 flex flex-col justify-center">
+                    <i class="fas fa-microchip text-3xl text-gray-500 mb-3"></i>
+                    <h3 class="text-3xl font-black text-white mb-2 counter" data-target="0" id="stat-projects">0</h3>
+                    <p class="text-[11px] font-bold text-gray-400 tracking-widest">PROJECTS</p>
+                </div>
+                <div class="stat-card p-6 flex flex-col justify-center col-span-2 md:col-span-1">
+                    <i class="fas fa-briefcase text-3xl text-gray-500 mb-3"></i>
+                    <h3 class="text-3xl font-black text-white mb-2 counter" data-target="0" id="stat-internships">0</h3>
+                    <p class="text-[11px] font-bold text-gray-400 tracking-widest">INTERNSHIPS</p>
+                </div>
+            </div>
+            <p class="text-center text-gray-500 text-sm mt-4">Internships completed at Decode Labs & Pinnacle Labs.</p>
+        </div>
+    </section>
+
+    <!-- Journey Section -->
+    <section id="journey" class="py-24">
+        <div class="max-w-7xl mx-auto px-6">
+            <h2 class="text-3xl font-black mb-16 text-center tracking-widest"><span class="text-[#cc0000]">/</span> MY_JOURNEY</h2>
+            <div class="timeline-container">
+                {% for item in data.timeline %}
+                <div class="timeline-item">
+                    <div class="timeline-content hover:-translate-y-1">
+                        <span class="text-[#cc0000] text-sm font-bold code-font mb-2 block">{{ item.year }}</span>
+                        <h3 class="text-xl font-bold text-white mb-1">{{ item.title }}</h3>
+                        <p class="text-gray-400 text-sm flex items-center">
+                            <i class="{% if item.type == 'edu' %}fas fa-graduation-cap{% elif item.type == 'work' %}fas fa-briefcase{% else %}fas fa-code{% endif %} mr-2 text-gray-500"></i>
+                            {{ item.subtitle }}
+                        </p>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+    </section>
+
+    <!-- Skills Section -->
+    <section id="skills" class="py-24 bg-[#0a0a0a] border-y border-[#1a1a1a]">
+        <div class="max-w-5xl mx-auto px-6 text-center">
+            <h2 class="text-3xl font-black mb-12 tracking-widest"><span class="text-[#cc0000]">/</span> TECHNICAL_SKILLS</h2>
+            <div class="flex flex-wrap justify-center gap-4">
+                {% for skill in data.skills %}
+                <span class="px-5 py-2 bg-[#111] border border-[#333] rounded-full text-gray-300 font-medium hover:border-[#cc0000] hover:text-white transition-all cursor-default shadow-sm hover:shadow-[0_0_15px_rgba(204,0,0,0.3)]">
+                    {{ skill }}
+                </span>
+                {% endfor %}
+            </div>
+        </div>
+    </section>
+
+    <!-- Work (Certifications) Section -->
+    <section id="work" class="py-24">
+        <div class="max-w-7xl mx-auto px-6">
+            <h2 class="text-3xl font-black mb-12 text-center tracking-widest"><span class="text-[#cc0000]">/</span> CERTIFICATIONS</h2>
+            <div class="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+                {% for cert in data.certifications %}
+                <div class="cert-card p-6 flex flex-col h-full group">
+                    <div class="flex-grow">
+                        <div class="text-[#cc0000] mb-3 text-2xl"><i class="fas fa-certificate"></i></div>
+                        <h3 class="text-lg font-bold text-white mb-1">{{ cert.title }}</h3>
+                        <p class="text-sm text-gray-400 mb-6">{{ cert.issuer }}</p>
+                    </div>
+                    <a href="{{ cert.link }}" target="_blank" class="mt-auto w-full text-center py-2 border border-[#333] rounded text-sm text-gray-300 hover:bg-[#cc0000] hover:border-[#cc0000] hover:text-white transition flex justify-center items-center gap-2 font-semibold">
+                        Verify on LinkedIn <i class="fab fa-linkedin"></i>
+                    </a>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+    </section>
+
+    <!-- Project Links Section -->
+    <section id="projects" class="py-24 bg-[#0a0a0a] border-t border-[#1a1a1a]">
+        <div class="max-w-7xl mx-auto px-6">
+            <h2 class="text-3xl font-black mb-12 text-center tracking-widest"><span class="text-[#cc0000]">/</span> DEVELOPED_PROJECTS</h2>
+            <div class="grid md:grid-cols-3 gap-8">
+                {% for proj in data.projects %}
+                <div class="project-card p-8 flex flex-col h-full group">
+                    <i class="fas fa-laptop-code text-3xl text-[#cc0000] mb-4"></i>
+                    <h3 class="text-xl font-bold text-white mb-2">{{ proj.name }}</h3>
+                    <p class="text-gray-400 text-sm mb-8 flex-grow">{{ proj.desc }}</p>
+                    
+                    <div class="flex gap-4 mt-auto">
+                        <a href="{{ proj.repo }}" target="_blank" class="w-full text-center py-2 border border-[#333] rounded text-sm text-white hover:border-[#cc0000] hover:bg-[#cc0000]/10 transition font-bold shadow-lg">
+                            View on GitHub <i class="fab fa-github ml-1"></i>
+                        </a>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+    </section>
+
+    <!-- NEW CONTACT SECTION WITH SIDE-BY-SIDE LAYOUT -->
+    <section id="contact" class="py-24 border-t border-[#222]">
+        <div class="max-w-7xl mx-auto px-6">
+            <h2 class="text-3xl font-black mb-16 text-center tracking-widest"><span class="text-[#cc0000]">/</span> ESTABLISH_CONNECTION</h2>
+            
+            <div class="grid md:grid-cols-2 gap-12 lg:gap-20 items-center">
+                
+                <!-- Left Side: Interactive Contact Info -->
+                <div class="flex flex-col justify-center">
+                    <h3 class="text-4xl md:text-5xl font-black text-white mb-6 leading-tight">Let's Build Something <span class="text-[#cc0000]">Extraordinary.</span></h3>
+                    <p class="text-gray-400 mb-10 leading-relaxed text-lg">
+                        Whether you have a complex AI problem to solve, a resilient data pipeline to engineer, or simply want to network, I am always ready for a new challenge. Send me a direct message or connect through my socials.
+                    </p>
+                    
+                    <div class="space-y-6">
+                        <!-- Email Card -->
+                        <div class="flex items-center gap-5 group">
+                            <div class="w-14 h-14 bg-[#0a0a0a] border border-[#222] rounded-xl flex items-center justify-center text-gray-400 group-hover:bg-[#cc0000] group-hover:border-[#cc0000] group-hover:text-white transition-all duration-300 shadow-lg">
+                                <i class="fas fa-envelope text-xl"></i>
+                            </div>
+                            <div>
+                                <p class="text-xs font-bold text-gray-600 tracking-widest mb-1">DIRECT EMAIL</p>
+                                <a href="mailto:{{ data.personal.email }}" class="text-gray-200 font-semibold hover:text-[#cc0000] transition text-lg">{{ data.personal.email }}</a>
+                            </div>
+                        </div>
+                        
+                        <!-- Location Card -->
+                        <div class="flex items-center gap-5 group">
+                            <div class="w-14 h-14 bg-[#0a0a0a] border border-[#222] rounded-xl flex items-center justify-center text-gray-400 group-hover:bg-[#cc0000] group-hover:border-[#cc0000] group-hover:text-white transition-all duration-300 shadow-lg">
+                                <i class="fas fa-map-marker-alt text-xl"></i>
+                            </div>
+                            <div>
+                                <p class="text-xs font-bold text-gray-600 tracking-widest mb-1">LOCATION</p>
+                                <p class="text-gray-200 font-semibold text-lg">{{ data.personal.location }}</p>
+                            </div>
+                        </div>
+                        
+                        <!-- GitHub Card -->
+                        <div class="flex items-center gap-5 group">
+                            <div class="w-14 h-14 bg-[#0a0a0a] border border-[#222] rounded-xl flex items-center justify-center text-gray-400 group-hover:bg-[#cc0000] group-hover:border-[#cc0000] group-hover:text-white transition-all duration-300 shadow-lg">
+                                <i class="fab fa-github text-xl"></i>
+                            </div>
+                            <div>
+                                <p class="text-xs font-bold text-gray-600 tracking-widest mb-1">GITHUB</p>
+                                <a href="{{ data.personal.github }}" target="_blank" class="text-gray-200 font-semibold hover:text-[#cc0000] transition text-lg">{{ data.personal.github_username }}</a>
+                            </div>
+                        </div>
+                        
+                        <!-- LinkedIn Card -->
+                        <div class="flex items-center gap-5 group">
+                            <div class="w-14 h-14 bg-[#0a0a0a] border border-[#222] rounded-xl flex items-center justify-center text-gray-400 group-hover:bg-[#cc0000] group-hover:border-[#cc0000] group-hover:text-white transition-all duration-300 shadow-lg">
+                                <i class="fab fa-linkedin-in text-xl"></i>
+                            </div>
+                            <div>
+                                <p class="text-xs font-bold text-gray-600 tracking-widest mb-1">LINKEDIN</p>
+                                <a href="{{ data.personal.linkedin }}" target="_blank" class="text-gray-200 font-semibold hover:text-[#cc0000] transition text-lg">Arnav Singh</a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Right Side: Contact Form -->
+                <div>
+                    <form id="contactForm" class="bg-[#0a0a0a] p-8 sm:p-10 rounded-2xl border border-[#222] shadow-[0_10px_40px_rgba(0,0,0,0.6)] relative overflow-hidden">
+                        <!-- Decorative Red Glow in corner -->
+                        <div class="absolute top-0 right-0 w-32 h-32 bg-[#cc0000]/5 rounded-bl-full pointer-events-none"></div>
+                        
+                        <div class="grid sm:grid-cols-2 gap-6 mb-6 relative z-10">
+                            <div>
+                                <label class="block text-xs font-bold text-gray-500 mb-2 tracking-widest">FULL NAME</label>
+                                <input type="text" name="name" required class="form-input" placeholder="John Doe">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-gray-500 mb-2 tracking-widest">EMAIL ADDRESS</label>
+                                <input type="email" name="email" required class="form-input" placeholder="john@example.com">
+                            </div>
+                        </div>
+                        <div class="mb-8 relative z-10">
+                            <label class="block text-xs font-bold text-gray-500 mb-2 tracking-widest">MESSAGE</label>
+                            <textarea name="message" rows="5" required class="form-input" placeholder="Let's build something..."></textarea>
+                        </div>
+                        <button type="submit" class="w-full bg-[#cc0000] text-white font-bold py-4 px-4 rounded-xl hover:bg-red-700 transition shadow-[0_0_20px_rgba(204,0,0,0.4)] relative z-10 text-sm tracking-widest">
+                            INITIATE TRANSMISSION <i class="fas fa-paper-plane ml-2"></i>
+                        </button>
+                        <div id="formResponse" class="hidden text-center mt-4 font-bold rounded p-3 text-sm relative z-10"></div>
+                    </form>
+                </div>
+                
+            </div>
+        </div>
+    </section>
+
+    <footer class="border-t border-[#222] py-8 text-center bg-[#050505]">
+        <p class="text-gray-600 code-font text-sm">SYSTEM INITIATED // {{ year }} // ARNAV SINGH</p>
+    </footer>
+
+    <!-- 🔥 QUASAR AI CHAT WIDGET 🔥 -->
+    <div class="fixed bottom-6 right-6 z-50 flex flex-col items-end">
+        <div id="chat-window" class="hidden w-80 sm:w-96 bg-[#0a0a0a] border border-[#333] rounded-xl shadow-[0_10px_40px_rgba(0,0,0,0.8)] mb-4 overflow-hidden flex-col transition-all duration-300 transform origin-bottom-right">
+            <div class="bg-[#111] p-4 border-b border-[#333] flex justify-between items-center">
+                <div class="font-bold text-white flex items-center gap-2 tracking-widest">
+                    <i class="fas fa-robot text-[#cc0000]"></i> QUASAR AI
+                </div>
+                <button id="close-chat" class="text-gray-500 hover:text-[#cc0000] transition"><i class="fas fa-times text-lg"></i></button>
+            </div>
+            
+            <div id="chat-messages" class="p-4 h-72 overflow-y-auto flex flex-col gap-3 text-sm">
+                <div class="bg-[#222] text-gray-200 p-3 rounded-lg rounded-tl-none self-start max-w-[85%] border border-[#333]">
+                    System online. I am QUASAR, Arnav's virtual assistant. How can I help you today?
+                </div>
+            </div>
+            
+            <div class="p-3 border-t border-[#333] flex gap-2 bg-[#050505]">
+                <input type="text" id="chat-input" class="flex-grow bg-[#111] border border-[#333] rounded px-3 py-2 text-white outline-none focus:border-[#cc0000] transition" placeholder="Ask QUASAR...">
+                <button id="send-chat" class="bg-[#cc0000] text-white px-4 py-2 rounded hover:bg-red-700 transition font-bold"><i class="fas fa-paper-plane"></i></button>
+            </div>
+        </div>
+        
+        <button id="toggle-chat" class="w-14 h-14 bg-[#cc0000] hover:bg-red-700 text-white rounded-full flex items-center justify-center text-xl shadow-[0_0_20px_rgba(204,0,0,0.6)] transition transform hover:scale-110">
+            <i class="fas fa-comment-dots"></i>
+        </button>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/vanilla-tilt/1.7.2/vanilla-tilt.min.js"></script>
+    <script>
+        // 1. Dynamic Typing Effect 
+        const phrases = [
+            "Building Resilient ETL Pipelines",
+            "Data Engineering And Design Thinking",
+            "Exploring Machine Learning",
+            "Diving Into Astrophysics..."
+        ];
+        let phraseIndex = 0; let charIndex = 0; let isDeleting = false;
+        const typeTarget = document.getElementById('typing-text');
+
+        function typeEffect() {
+            const currentPhrase = phrases[phraseIndex];
+            if (isDeleting) {
+                typeTarget.innerText = currentPhrase.substring(0, charIndex - 1);
+                charIndex--;
+            } else {
+                typeTarget.innerText = currentPhrase.substring(0, charIndex + 1);
+                charIndex++;
+            }
+            let speed = isDeleting ? 30 : 70;
+            if (!isDeleting && charIndex === currentPhrase.length) {
+                speed = 2000; isDeleting = true;
+            } else if (isDeleting && charIndex === 0) {
+                isDeleting = false; phraseIndex = (phraseIndex + 1) % phrases.length; speed = 500;
+            }
+            setTimeout(typeEffect, speed);
+        }
+        setTimeout(typeEffect, 1000);
+
+        // 2. Real-Time Fetch & Counter Animation
+        document.addEventListener("DOMContentLoaded", () => {
+            fetch('/api/stats')
+                .then(response => response.json())
+                .then(data => {
+                    document.getElementById('stat-commits').setAttribute('data-target', data.commits);
+                    document.getElementById('stat-repos').setAttribute('data-target', data.repos);
+                    document.getElementById('stat-certs').setAttribute('data-target', data.certificates);
+                    document.getElementById('stat-projects').setAttribute('data-target', data.projects);
+                    document.getElementById('stat-internships').setAttribute('data-target', data.internships); 
+                    initCounters(); 
+                })
+                .catch(err => console.error('Failed to load stats', err));
+        });
+
+        function initCounters() {
+            const counters = document.querySelectorAll('.counter');
+            const observer = new IntersectionObserver((entries) => {
+                entries.forEach(entry => {
+                    if (entry.isIntersecting) {
+                        const target = +entry.target.getAttribute('data-target');
+                        let count = 0;
+                        const updateCount = () => {
+                            const inc = target / 50; 
+                            if (count < target) {
+                                count += inc;
+                                entry.target.innerText = Math.ceil(count);
+                                setTimeout(updateCount, 30);
+                            } else {
+                                entry.target.innerText = target;
+                            }
+                        };
+                        updateCount();
+                        observer.unobserve(entry.target);
+                    }
+                });
+            }, { threshold: 0.5 });
+            counters.forEach(counter => observer.observe(counter));
+        }
+
+        // 3. Contact Form Submission Logic
+        document.getElementById('contactForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            const form = e.target;
+            const formData = new FormData(form);
+            const responseDiv = document.getElementById('formResponse');
+            
+            try {
+                const res = await fetch('/api/contact', {
+                    method: 'POST',
+                    body: formData
+                });
+                
+                const data = await res.json();
+                responseDiv.classList.remove('hidden', 'text-red-500', 'text-green-500');
+                
+                if (data.status === 'success') {
+                    responseDiv.classList.add('text-green-500');
+                    responseDiv.innerText = "Transmission Successful! I will reach out soon.";
+                    form.reset();
+                } else {
+                    responseDiv.classList.add('text-red-500');
+                    responseDiv.innerText = "Error: " + data.message;
+                }
+                
+                responseDiv.classList.remove('hidden');
+                setTimeout(() => { responseDiv.classList.add('hidden'); }, 5000);
+            } catch (err) {
+                console.error(err);
+            }
+        });
+
+        // 4. QUASAR AI Widget Logic
+        const chatWindow = document.getElementById('chat-window');
+        const toggleBtn = document.getElementById('toggle-chat');
+        const closeBtn = document.getElementById('close-chat');
+        const chatInput = document.getElementById('chat-input');
+        const sendBtn = document.getElementById('send-chat');
+        const chatMessages = document.getElementById('chat-messages');
+
+        const toggleChat = () => chatWindow.classList.toggle('hidden');
+        toggleBtn.addEventListener('click', toggleChat);
+        closeBtn.addEventListener('click', toggleChat);
+
+        const appendMessage = (text, isUser) => {
+            const div = document.createElement('div');
+            
+            if(isUser) {
+                div.className = "bg-[#cc0000] text-white p-3 rounded-lg rounded-tr-none self-end max-w-[85%] border border-red-800 shadow-md";
+                div.innerText = text;
+            } else {
+                div.className = "bg-[#222] text-gray-200 p-3 rounded-lg rounded-tl-none self-start max-w-[85%] border border-[#333] markdown-body";
+                div.innerHTML = marked.parse(text);
+            }
+            
+            chatMessages.appendChild(div);
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+        };
+
+        const handleChatSubmit = async () => {
+            const msg = chatInput.value.trim();
+            if(!msg) return;
+            
+            appendMessage(msg, true);
+            chatInput.value = '';     
+            
+            const typingDiv = document.createElement('div');
+            typingDiv.id = "typing-indicator";
+            typingDiv.className = "text-gray-500 text-xs italic self-start ml-2";
+            typingDiv.innerText = "QUASAR is processing...";
+            chatMessages.appendChild(typingDiv);
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+
+            try {
+                const res = await fetch('/api/chat', {
+                    method: 'POST', 
+                    headers: {'Content-Type': 'application/json'}, 
+                    body: JSON.stringify({message: msg})
+                });
+                
+                const data = await res.json();
+                
+                document.getElementById('typing-indicator').remove();
+                appendMessage(data.response, false);
+                
+            } catch(e) {
+                document.getElementById('typing-indicator').remove();
+                appendMessage("System Error: Unable to connect to QUASAR Core.", false);
+            }
+        };
+
+        sendBtn.addEventListener('click', handleChatSubmit);
+        chatInput.addEventListener('keypress', (e) => { if(e.key === 'Enter') handleChatSubmit(); });
+    </script>
+</body>
+</html>
