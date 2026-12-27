@@ -458,22 +458,9 @@ export async function submitContact(payload: {
   };
 }
 
-function localGroundedQuasarAnswer(query: string): string {
-  const q = query.toLowerCase();
-  const p = fallbackSeed.personal;
-  if (q.includes('skill') || q.includes('stack') || q.includes('python') || q.includes('sql')) {
-    return `Arnav lists **${fallbackSeed.skills.length} verified skills**: ${fallbackSeed.skills.map((s) => s.name).join(', ')}.`;
-  }
-  if (q.includes('project') || q.includes('quasar') || q.includes('sales') || q.includes('iris')) {
-    return `Featured projects (${fallbackSeed.projects.length}):\n\n` + fallbackSeed.projects.map((pr) => `- **${pr.name}**: ${pr.desc}`).join('\n');
-  }
-  if (q.includes('cert') || q.includes('google') || q.includes('microsoft') || q.includes('azure')) {
-    return `Verified certifications (${fallbackSeed.certifications.length}):\n\n` + fallbackSeed.certifications.map((c) => `- **${c.title}** (${c.issuer})`).join('\n');
-  }
-  if (q.includes('intern') || q.includes('skillcred') || q.includes('decode') || q.includes('pinnacle') || q.includes('timeline')) {
-    return fallbackSeed.timeline.map((t) => `- **${t.year}**: ${t.title} (${t.subtitle})`).join('\n');
-  }
-  return `**${p.name}** (${p.location}) — ${p.headline}. ${p.internships_summary} Contact: \`${p.email}\`.`;
+export interface QuasarHistoryMessage {
+  role: 'user' | 'assistant';
+  content: string;
 }
 
 export async function streamQuasarChat(
@@ -481,19 +468,42 @@ export async function streamQuasarChat(
   sessionId: string | null,
   onMeta: (sessionId: string) => void,
   onChunk: (delta: string) => void,
-  onDone: (model: string, sessionId: string) => void
+  onDone: (engine: string, sessionId: string) => void,
+  history: QuasarHistoryMessage[] = []
 ): Promise<void> {
+  const sid = sessionId || getVisitorSessionId();
   try {
     const res = await fetch(apiUrl('/api/chat/stream'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ message, session_id: sessionId }),
+      body: JSON.stringify({
+        message,
+        session_id: sid,
+        history: history.slice(-20),
+      }),
     });
 
-    if (res.ok && res.body && (res.headers.get('content-type') || '').includes('text/event-stream')) {
+    if (!res.ok) {
+      const errPayload: unknown = await res.json().catch(() => null);
+      const errMsg =
+        isRecord(errPayload) && typeof errPayload.detail === 'string'
+          ? errPayload.detail
+          : 'QUASAR could not reach the AI service right now. Please try again shortly.';
+      const errEngine =
+        isRecord(errPayload) && typeof errPayload.engine === 'string'
+          ? errPayload.engine
+          : 'error-fallback';
+      onMeta(sid);
+      onChunk(errMsg);
+      onDone(errEngine, sid);
+      return;
+    }
+
+    if (res.body && (res.headers.get('content-type') || '').includes('text/event-stream')) {
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
       let buffer = '';
+      let receivedDone = false;
 
       while (true) {
         const { value, done } = await reader.read();
@@ -514,23 +524,33 @@ export async function streamQuasarChat(
             } else if (event.type === 'chunk' && typeof event.text === 'string') {
               onChunk(event.text);
             } else if (event.type === 'done') {
-              onDone(event.model || 'quasar', event.session_id || sessionId || '');
+              receivedDone = true;
+              const engineName =
+                typeof event.engine === 'string' && event.engine
+                  ? event.engine
+                  : typeof event.model === 'string' && event.model
+                    ? event.model
+                    : 'error-fallback';
+              onDone(engineName, event.session_id || sid);
             }
           } catch {
             // Ignore malformed SSE chunks
           }
         }
       }
+
+      if (!receivedDone) {
+        onDone('error-fallback', sid);
+      }
       return;
     }
   } catch {
-    // Fall back to local grounded retrieval on static hosting
+    // Network error falls through to graceful error message below
   }
 
-  const sid = sessionId || getVisitorSessionId();
   onMeta(sid);
-  onChunk(localGroundedQuasarAnswer(message));
-  onDone('static-grounded-fallback', sid);
+  onChunk('QUASAR could not reach the AI service right now. Please try again shortly.');
+  onDone('error-fallback', sid);
 }
 
 export async function fetchAdminStatus(): Promise<{ configured: boolean }> {

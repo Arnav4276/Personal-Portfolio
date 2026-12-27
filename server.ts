@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import type { Request, Response, NextFunction } from 'express';
-import { GoogleGenAI } from '@google/genai';
+import { GoogleGenAI, ThinkingLevel, type Content } from '@google/genai';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -34,7 +34,6 @@ const FRONTEND_DIST_DIR = path.join(FRONTEND_DIR, 'dist');
 
 const PORT = Number(process.env.PORT || 3000);
 const GITHUB_CACHE_TTL_MS = Number(process.env.GITHUB_CACHE_TTL || 900) * 1000;
-const GEMINI_API_KEY = (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim();
 const GITHUB_TOKEN = (process.env.GITHUB_TOKEN || '').trim();
 const ADMIN_PASSWORD = (process.env.ADMIN_PASSWORD || '').trim();
 const JWT_SECRET =
@@ -46,6 +45,10 @@ const CORS_ORIGINS = (process.env.CORS_ORIGINS || '')
   .split(',')
   .map((s) => s.trim())
   .filter(Boolean);
+
+function getGeminiApiKey(): string {
+  return (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim();
+}
 
 interface SeedPersonal {
   name: string;
@@ -193,9 +196,34 @@ let nextProjectId = 1;
 let nextTimelineId = 1;
 let nextMessageId = 1;
 
+const EMPTY_SEED_FALLBACK: SeedFile = {
+  personal: {
+    name: 'Arnav Singh',
+    headline: 'AI Builder & Data Engineering Portfolio',
+    email: 'arnavsinghark4276@gmail.com',
+    github: 'https://github.com/Arnav4276',
+    linkedin: 'https://www.linkedin.com/in/arnav-singh-444335383',
+    github_username: 'Arnav4276',
+    location: 'India',
+    intro: '',
+    typing_phrases: [],
+    internships_summary: '',
+    baseline_stats: { commits: 0, repos: 0, internships: 0 },
+  },
+  skills: [],
+  certifications: [],
+  projects: [],
+  timeline: [],
+};
+
 function loadSeedData(): SeedFile {
-  const raw = fs.readFileSync(SEED_FILE, 'utf-8');
-  return JSON.parse(raw) as SeedFile;
+  try {
+    const raw = fs.readFileSync(SEED_FILE, 'utf-8');
+    return JSON.parse(raw) as SeedFile;
+  } catch (err) {
+    console.warn('[Portfolio] Seed file unavailable, using empty fallback:', err);
+    return EMPTY_SEED_FALLBACK;
+  }
 }
 
 function seedStore(forceReset = false): void {
@@ -350,8 +378,20 @@ function getContextDictionary() {
       title: t.title,
       subtitle: t.subtitle,
       type: t.type,
+      ...(t.description ? { description: t.description } : {}),
+      ...(t.highlights ? { highlights: t.highlights } : {}),
+      ...(t.projects ? { projects: t.projects } : {}),
     })),
   };
+}
+
+function getSafePortfolioContextJson(): string {
+  try {
+    return JSON.stringify(getContextDictionary(), null, 2);
+  } catch (err) {
+    console.warn('[QUASAR] Unable to serialize portfolio context:', err);
+    return '{}';
+  }
 }
 
 function recordEvent(
@@ -842,22 +882,78 @@ async function getLiveStats(forceRefresh = false) {
 }
 
 // --- QUASAR AI ENGINE ---
-const QUASAR_SYSTEM_PROMPT = `You are Quasar, a friendly, intelligent, and helpful AI assistant created by Arnav Singh.
-Speak in a clear, natural, and everyday conversational tone so that anyone can easily understand you.
-Keep your answers concise and accurate because they appear in a portfolio chat interface.
-Do not use space, cosmic, or overly technical metaphors. Just be polite and highly helpful.
-IMPORTANT RULES:
-1. NEVER start your response with a large heading (like # or ##).
-2. Always start your response with normal, regular-sized text.
-3. Ground every factual claim strictly in the live portfolio knowledge base provided below. Never invent projects, metrics, dates, or credentials.`;
+const DEFAULT_PRIMARY_MODEL = 'gemini-helium';
+const FALLBACK_MODELS = ['gemini-4-hydrogen', 'gemini-3.5-flash-lite'] as const;
+const MAX_CHAT_MESSAGE_LENGTH = 4000;
+const MAX_CHAT_HISTORY_MESSAGES = 20;
+const QUASAR_ERROR_FALLBACK_MESSAGE =
+  'QUASAR could not reach the AI model right now. Please try again shortly.';
 
-const MODELS_TO_TRY = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+// Best-effort in-memory per-IP rate limit (serverless instances do not share memory).
+const CHAT_RATE_LIMIT_MAX = 20;
+const CHAT_RATE_LIMIT_WINDOW_MS = 60_000;
+const chatRateLimits = new Map<string, number[]>();
+
+type QuasarFailureReason = 'missing-api-key' | 'rate-limited' | 'upstream-error';
+
+function getClientIp(req: Request): string {
+  const forwarded = req.headers['x-forwarded-for'];
+  if (typeof forwarded === 'string' && forwarded.trim()) {
+    return forwarded.split(',')[0].trim();
+  }
+  if (Array.isArray(forwarded) && forwarded.length > 0) {
+    return String(forwarded[0]).trim();
+  }
+  return req.ip || req.socket.remoteAddress || 'unknown';
+}
+
+function checkChatRateLimit(req: Request): { allowed: boolean; retryAfterSec: number } {
+  const ip = getClientIp(req);
+  const now = Date.now();
+  const windowStart = now - CHAT_RATE_LIMIT_WINDOW_MS;
+  const recent = (chatRateLimits.get(ip) ?? []).filter((ts) => ts > windowStart);
+
+  if (recent.length >= CHAT_RATE_LIMIT_MAX) {
+    const oldest = recent[0] ?? now;
+    const retryAfterSec = Math.max(1, Math.ceil((oldest + CHAT_RATE_LIMIT_WINDOW_MS - now) / 1000));
+    chatRateLimits.set(ip, recent);
+    return { allowed: false, retryAfterSec };
+  }
+
+  recent.push(now);
+  chatRateLimits.set(ip, recent);
+  if (chatRateLimits.size > 500) {
+    for (const [key, timestamps] of chatRateLimits.entries()) {
+      if (timestamps.every((ts) => ts <= windowStart)) {
+        chatRateLimits.delete(key);
+      }
+    }
+  }
+  return { allowed: true, retryAfterSec: 0 };
+}
+
+function getQuasarModelsToTry(): string[] {
+  const configured = process.env.GEMINI_MODEL?.trim() || DEFAULT_PRIMARY_MODEL;
+  return Array.from(new Set([configured, ...FALLBACK_MODELS]));
+}
+
+function getThinkingLevelForModel(modelName: string): ThinkingLevel {
+  if (modelName === 'gemini-helium' || modelName === 'gemini-3.5-flash-lite') {
+    return ThinkingLevel.MINIMAL;
+  }
+  return ThinkingLevel.LOW;
+}
 
 function getGenAiClient(): GoogleGenAI | null {
-  if (!GEMINI_API_KEY) return null;
+  const apiKey = getGeminiApiKey();
+  if (!apiKey) return null;
   try {
-    return new GoogleGenAI({ apiKey: GEMINI_API_KEY });
-  } catch {
+    return new GoogleGenAI({
+      apiKey,
+      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+    });
+  } catch (err) {
+    console.error('[QUASAR] Gemini error:', err);
     return null;
   }
 }
@@ -870,7 +966,7 @@ function ensureSession(sessionId?: string | null): string {
   return sid;
 }
 
-function getSessionHistory(sessionId: string, limit = 8) {
+function getSessionHistory(sessionId: string, limit = MAX_CHAT_HISTORY_MESSAGES) {
   const list = chatSessions.get(sessionId) ?? [];
   return list.slice(-limit).map((m) => ({ role: m.role, content: m.content }));
 }
@@ -883,73 +979,98 @@ function saveChatMessage(
 ): void {
   const list = chatSessions.get(sessionId) ?? [];
   list.push({ role, content, model_used: modelUsed, created_at: new Date().toISOString() });
+  if (list.length > 40) {
+    list.splice(0, list.length - 40);
+  }
   chatSessions.set(sessionId, list);
 }
 
-function buildQuasarPrompt(
-  userMsg: string,
-  context: ReturnType<typeof getContextDictionary>,
-  history: { role: string; content: string }[]
-): string {
-  const historyLines = history
-    .slice(-6)
-    .map((m) => `${m.role.toUpperCase()}: ${m.content}`)
-    .join('\n');
-  return (
-    `System Instructions: ${QUASAR_SYSTEM_PROMPT}\n\n` +
-    `CRITICAL KNOWLEDGE BASE (Live Snapshot):\n${JSON.stringify(context, null, 2)}\n\n` +
-    `Recent Conversation History:\n${historyLines || 'None'}\n\n` +
-    `User Message: ${userMsg}`
-  );
+function buildQuasarSystemInstruction(portfolioContextJson: string): string {
+  return `You are QUASAR AI, a helpful, clear, and concise general-purpose AI assistant embedded in Arnav Singh's portfolio website.
+
+Behavior guidelines:
+1. Answer any question the user asks directly and naturally—including casual greetings (e.g., "hi", "hello"), programming and debugging, AI/ML, data science, math, science, writing, brainstorming, career advice, and everyday topics.
+2. When—and only when—the user asks about Arnav Singh, his education, projects, internships, certifications, skills, resume, or contact details, answer accurately using the Portfolio Context JSON below.
+3. Never claim you can only answer portfolio questions, never refuse benign off-topic prompts, and never paste Arnav's bio, project list, or email into unrelated replies (for example, when someone simply says "hi" or asks a coding question).
+4. If asked for a specific personal detail about Arnav that is not present in the Portfolio Context JSON, honestly say you do not have that information rather than guessing.
+5. Keep responses clean and readable without starting replies with large markdown headings (# or ##).
+
+Portfolio Context JSON (use only when asked about Arnav Singh):
+${portfolioContextJson}`;
 }
 
-function groundedFallbackReply(
+function normalizeConversationContents(
   userMsg: string,
-  context: ReturnType<typeof getContextDictionary>,
-  reason = 'offline'
-): string {
-  const q = userMsg.toLowerCase();
-  const { personal, skills, projects, certifications, timeline } = context;
-  const prefix = `I am answering directly from Arnav's verified portfolio records right now (${reason}):\n\n`;
+  incomingHistory: unknown,
+  sessionHistory: { role: string; content: string }[]
+): Content[] {
+  const source = Array.isArray(incomingHistory) ? incomingHistory : sessionHistory;
+  const trimmed = source.slice(-MAX_CHAT_HISTORY_MESSAGES);
+  const contents: Content[] = [];
 
-  if (/(skill|stack|tech|python|sql|azure|ml|ai)/.test(q)) {
-    return `${prefix}Arnav lists **${skills.length} core technical & professional skills**: ${skills.join(', ')}.`;
-  }
-  if (/(project|repo|quasar|chronicle|iris|calculator|sales|career)/.test(q)) {
-    const lines = projects
-      .map((p) => `- **${p.name}**: ${p.desc} ([GitHub](${p.repo}))`)
-      .join('\n');
-    return `${prefix}Here are Arnav's **${projects.length} featured projects**:\n\n${lines}`;
-  }
-  if (/(cert|badge|simulation|google|microsoft|deloitte|goldman|mastercard)/.test(q)) {
-    const lines = certifications.map((c) => `- **${c.title}** (${c.issuer})`).join('\n');
-    return `${prefix}Arnav holds **${certifications.length} verified certifications & simulations**:\n\n${lines}`;
-  }
-  if (/(intern|work|experience|decode|pinnacle|edu|college|gla|school|timeline|journey)/.test(q)) {
-    const lines = timeline
-      .map((t) => `- **${t.year}** — ${t.title} at ${t.subtitle}`)
-      .join('\n');
-    return `${prefix}Here is Arnav's verified journey & experience timeline:\n\n${lines}`;
-  }
-  if (/(contact|email|hire|reach|linkedin|github|location|where)/.test(q)) {
-    return (
-      `${prefix}You can reach **Arnav Singh** (${personal.location}) via:\n\n` +
-      `- Email: \`${personal.email}\`\n` +
-      `- LinkedIn: ${personal.linkedin}\n` +
-      `- GitHub: ${personal.github}\n` +
-      `- Or use the **Establish Connection** form directly on this page.`
-    );
+  for (const item of trimmed) {
+    if (!isRecord(item)) continue;
+    const rawContent = typeof item.content === 'string' ? item.content.trim() : '';
+    if (!rawContent) continue;
+    const rawRole = typeof item.role === 'string' ? item.role.toLowerCase() : '';
+    const role = rawRole === 'assistant' || rawRole === 'model' ? 'model' : rawRole === 'user' ? 'user' : null;
+    if (!role) continue;
+    contents.push({
+      role,
+      parts: [{ text: rawContent.slice(0, MAX_CHAT_MESSAGE_LENGTH) }],
+    });
   }
 
-  const workOrgs = timeline.filter((t) => t.type === 'work').map((t) => t.subtitle);
-  const workPhrase =
-    workOrgs.length > 0 ? `internships at ${workOrgs.join(', ')}` : personal.internships_summary;
-  return (
-    `${prefix}**${personal.name}** is a ${personal.headline} based in ${personal.location}. ` +
-    `His portfolio highlights **${projects.length} featured projects**, **${certifications.length} certifications**, ` +
-    `**${skills.length} technical skills**, and ${workPhrase}. ` +
-    `Ask me specifically about his projects, skills, certifications, timeline, or contact details!`
-  );
+  contents.push({
+    role: 'user',
+    parts: [{ text: userMsg }],
+  });
+
+  return contents;
+}
+
+function classifyGeminiError(err: unknown): {
+  shouldRetryNextModel: boolean;
+  reason: QuasarFailureReason;
+} {
+  const raw = isRecord(err) ? err : null;
+  const status =
+    typeof raw?.status === 'number'
+      ? raw.status
+      : typeof raw?.code === 'number'
+        ? raw.code
+        : null;
+  const code =
+    typeof raw?.code === 'string'
+      ? raw.code
+      : typeof raw?.status === 'string'
+        ? raw.status
+        : '';
+  const message =
+    err instanceof Error ? err.message : typeof raw?.message === 'string' ? raw.message : String(err);
+  const lower = `${status ?? ''} ${code} ${message}`.toLowerCase();
+
+  const isNotFound =
+    status === 404 ||
+    lower.includes('404') ||
+    lower.includes('not_found') ||
+    lower.includes('not found');
+  const isRateLimited =
+    status === 429 ||
+    lower.includes('429') ||
+    lower.includes('resource_exhausted') ||
+    lower.includes('quota') ||
+    lower.includes('rate limit');
+  const isUnavailable =
+    status === 503 ||
+    lower.includes('503') ||
+    lower.includes('unavailable') ||
+    lower.includes('overloaded');
+
+  return {
+    shouldRetryNextModel: isNotFound || isRateLimited || isUnavailable,
+    reason: isRateLimited ? 'rate-limited' : 'upstream-error',
+  };
 }
 
 // --- EXPRESS APP ---
@@ -983,7 +1104,7 @@ app.get('/api/health', (_req, res) => {
   res.json({
     status: 'ok',
     service: 'arnav-dynamic-portfolio',
-    quasar_ai_configured: Boolean(GEMINI_API_KEY),
+    quasar_ai_configured: Boolean(getGeminiApiKey()),
     admin_configured: isAdminConfigured(),
     frontend_built: fs.existsSync(path.join(FRONTEND_DIST_DIR, 'index.html')),
     timestamp: new Date().toISOString(),
@@ -1156,6 +1277,17 @@ app.post('/api/contact', async (req, res) => {
 
 // --- QUASAR AI ENDPOINTS ---
 app.post('/api/chat', async (req, res) => {
+  const rateLimit = checkChatRateLimit(req);
+  if (!rateLimit.allowed) {
+    res.setHeader('Retry-After', String(rateLimit.retryAfterSec));
+    res.status(429).json({
+      detail: 'Too many chat requests right now. Please wait a moment and try again.',
+      engine: 'error-fallback',
+      reason: 'rate-limited',
+    });
+    return;
+  }
+
   const body = isRecord(req.body) ? req.body : {};
   const userMsg = typeof body.message === 'string' ? body.message.trim() : '';
   const sessionId = typeof body.session_id === 'string' ? body.session_id : null;
@@ -1163,48 +1295,91 @@ app.post('/api/chat', async (req, res) => {
     res.status(400).json({ detail: 'Message cannot be empty.' });
     return;
   }
+  if (userMsg.length > MAX_CHAT_MESSAGE_LENGTH) {
+    res.status(400).json({
+      detail: `Message is too long. Please keep prompts under ${MAX_CHAT_MESSAGE_LENGTH} characters.`,
+    });
+    return;
+  }
 
   const sid = ensureSession(sessionId);
-  const history = getSessionHistory(sid);
-  const context = getContextDictionary();
+  const sessionHistory = getSessionHistory(sid);
+  const contents = normalizeConversationContents(userMsg, body.history, sessionHistory);
+  const systemInstruction = buildQuasarSystemInstruction(getSafePortfolioContextJson());
   saveChatMessage(sid, 'user', userMsg);
   recordEvent('quasar_chat', 'standard', null, sid);
 
   const client = getGenAiClient();
   if (!client) {
-    const answer = groundedFallbackReply(userMsg, context, 'API key unavailable');
-    saveChatMessage(sid, 'assistant', answer, 'local-grounded-fallback');
-    res.json({ response: answer, session_id: sid, model: 'local-grounded-fallback' });
+    console.error('[QUASAR] Gemini error: missing GEMINI_API_KEY / GOOGLE_API_KEY');
+    saveChatMessage(sid, 'assistant', QUASAR_ERROR_FALLBACK_MESSAGE, 'error-fallback');
+    res.json({
+      response: QUASAR_ERROR_FALLBACK_MESSAGE,
+      session_id: sid,
+      model: 'error-fallback',
+      engine: 'error-fallback',
+      reason: 'missing-api-key',
+    });
     return;
   }
 
-  const prompt = buildQuasarPrompt(userMsg, context, history);
-  for (const modelName of MODELS_TO_TRY) {
+  let failureReason: QuasarFailureReason = 'upstream-error';
+  for (const modelName of getQuasarModelsToTry()) {
     try {
       const response = await client.models.generateContent({
         model: modelName,
-        contents: prompt,
+        contents,
+        config: {
+          systemInstruction,
+          maxOutputTokens: 2048,
+          thinkingConfig: {
+            thinkingLevel: getThinkingLevelForModel(modelName),
+          },
+        },
       });
       const text = (response.text || '').trim();
       if (text) {
         saveChatMessage(sid, 'assistant', text, modelName);
-        res.json({ response: text, session_id: sid, model: modelName });
+        res.json({
+          response: text,
+          session_id: sid,
+          model: modelName,
+          engine: modelName,
+        });
         return;
       }
     } catch (err) {
-      const msg = String(err).toLowerCase();
-      if (msg.includes('429') || msg.includes('quota') || msg.includes('rate limit')) {
+      console.error('[QUASAR] Gemini error:', err);
+      const info = classifyGeminiError(err);
+      failureReason = info.reason;
+      if (!info.shouldRetryNextModel) {
         break;
       }
     }
   }
 
-  const fallback = groundedFallbackReply(userMsg, context, 'live LLM temporarily offline');
-  saveChatMessage(sid, 'assistant', fallback, 'local-grounded-fallback');
-  res.json({ response: fallback, session_id: sid, model: 'local-grounded-fallback' });
+  saveChatMessage(sid, 'assistant', QUASAR_ERROR_FALLBACK_MESSAGE, 'error-fallback');
+  res.json({
+    response: QUASAR_ERROR_FALLBACK_MESSAGE,
+    session_id: sid,
+    model: 'error-fallback',
+    engine: 'error-fallback',
+    reason: failureReason,
+  });
 });
 
 app.post('/api/chat/stream', async (req, res) => {
+  const rateLimit = checkChatRateLimit(req);
+  if (!rateLimit.allowed) {
+    res.setHeader('Retry-After', String(rateLimit.retryAfterSec));
+    res.status(429).json({
+      detail: 'Too many chat requests right now. Please wait a moment and try again.',
+      engine: 'error-fallback',
+      reason: 'rate-limited',
+    });
+    return;
+  }
+
   const body = isRecord(req.body) ? req.body : {};
   const userMsg = typeof body.message === 'string' ? body.message.trim() : '';
   const sessionId = typeof body.session_id === 'string' ? body.session_id : null;
@@ -1212,15 +1387,22 @@ app.post('/api/chat/stream', async (req, res) => {
     res.status(400).json({ detail: 'Message cannot be empty.' });
     return;
   }
+  if (userMsg.length > MAX_CHAT_MESSAGE_LENGTH) {
+    res.status(400).json({
+      detail: `Message is too long. Please keep prompts under ${MAX_CHAT_MESSAGE_LENGTH} characters.`,
+    });
+    return;
+  }
 
   const sid = ensureSession(sessionId);
-  const history = getSessionHistory(sid);
-  const context = getContextDictionary();
+  const sessionHistory = getSessionHistory(sid);
+  const contents = normalizeConversationContents(userMsg, body.history, sessionHistory);
+  const systemInstruction = buildQuasarSystemInstruction(getSafePortfolioContextJson());
   saveChatMessage(sid, 'user', userMsg);
   recordEvent('quasar_chat', 'stream', null, sid);
 
   res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
-  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
   res.setHeader('Connection', 'keep-alive');
   res.setHeader('X-Accel-Buffering', 'no');
   res.flushHeaders?.();
@@ -1228,15 +1410,26 @@ app.post('/api/chat/stream', async (req, res) => {
   res.write(`data: ${JSON.stringify({ type: 'meta', session_id: sid })}\n\n`);
 
   const client = getGenAiClient();
-  if (client) {
-    const prompt = buildQuasarPrompt(userMsg, context, history);
-    for (const modelName of MODELS_TO_TRY) {
+  let failureReason: QuasarFailureReason = 'missing-api-key';
+
+  if (!client) {
+    console.error('[QUASAR] Gemini error: missing GEMINI_API_KEY / GOOGLE_API_KEY');
+  } else {
+    failureReason = 'upstream-error';
+    for (const modelName of getQuasarModelsToTry()) {
+      let fullText = '';
       try {
         const stream = await client.models.generateContentStream({
           model: modelName,
-          contents: prompt,
+          contents,
+          config: {
+            systemInstruction,
+            maxOutputTokens: 2048,
+            thinkingConfig: {
+              thinkingLevel: getThinkingLevelForModel(modelName),
+            },
+          },
         });
-        let fullText = '';
         for await (const chunk of stream) {
           const piece = chunk.text;
           if (piece) {
@@ -1247,34 +1440,51 @@ app.post('/api/chat/stream', async (req, res) => {
         const cleaned = fullText.trim();
         if (cleaned) {
           saveChatMessage(sid, 'assistant', cleaned, modelName);
-          res.write(`data: ${JSON.stringify({ type: 'done', model: modelName, session_id: sid })}\n\n`);
+          res.write(
+            `data: ${JSON.stringify({
+              type: 'done',
+              model: modelName,
+              engine: modelName,
+              session_id: sid,
+            })}\n\n`
+          );
           res.end();
           return;
         }
       } catch (err) {
-        const msg = String(err).toLowerCase();
-        if (msg.includes('429') || msg.includes('quota') || msg.includes('rate limit')) {
+        console.error('[QUASAR] Gemini error:', err);
+        const info = classifyGeminiError(err);
+        failureReason = info.reason;
+        if (fullText.trim()) {
+          saveChatMessage(sid, 'assistant', fullText.trim(), modelName);
+          res.write(
+            `data: ${JSON.stringify({
+              type: 'done',
+              model: modelName,
+              engine: modelName,
+              session_id: sid,
+            })}\n\n`
+          );
+          res.end();
+          return;
+        }
+        if (!info.shouldRetryNextModel) {
           break;
         }
       }
     }
   }
 
-  const fallback = groundedFallbackReply(
-    userMsg,
-    context,
-    client ? 'live LLM offline or rate-limited' : 'API key missing'
-  );
-  const words = fallback.split(' ');
-  const batchSize = 5;
-  for (let i = 0; i < words.length; i += batchSize) {
-    let piece = words.slice(i, i + batchSize).join(' ');
-    if (i + batchSize < words.length) piece += ' ';
-    res.write(`data: ${JSON.stringify({ type: 'chunk', text: piece })}\n\n`);
-  }
-  saveChatMessage(sid, 'assistant', fallback, 'local-grounded-fallback');
+  res.write(`data: ${JSON.stringify({ type: 'chunk', text: QUASAR_ERROR_FALLBACK_MESSAGE })}\n\n`);
+  saveChatMessage(sid, 'assistant', QUASAR_ERROR_FALLBACK_MESSAGE, 'error-fallback');
   res.write(
-    `data: ${JSON.stringify({ type: 'done', model: 'local-grounded-fallback', session_id: sid })}\n\n`
+    `data: ${JSON.stringify({
+      type: 'done',
+      model: 'error-fallback',
+      engine: 'error-fallback',
+      reason: failureReason,
+      session_id: sid,
+    })}\n\n`
   );
   res.end();
 });

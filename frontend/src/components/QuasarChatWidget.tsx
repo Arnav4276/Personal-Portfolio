@@ -22,14 +22,14 @@ const STARTER_PROMPTS = [
   "Summarize Arnav's AI & ML experience",
   'Tell me about his projects',
   'Which certifications does Arnav hold?',
-  'How can I contact Arnav?',
+  'Explain gradient descent simply',
 ];
 
 const INITIAL_TURN: ChatTurn = {
   id: 'welcome',
   role: 'assistant',
   content:
-    "System online. I am QUASAR, Arnav's virtual assistant. Ask me anything about his projects, internships, certifications, skills, or how to reach him.",
+    "System online. I am **QUASAR AI**. Ask me anything—from coding, AI/ML, math, and writing to questions about Arnav's projects, internships, certifications, skills, or how to reach him.",
 };
 
 export const QuasarChatWidget: React.FC<QuasarChatWidgetProps> = ({ open, onToggle }) => {
@@ -62,6 +62,11 @@ export const QuasarChatWidget: React.FC<QuasarChatWidgetProps> = ({ open, onTogg
       content: '',
     };
 
+    const historyPayload = turns
+      .filter((t) => t.id !== 'welcome' && t.content.trim().length > 0 && t.model !== 'error-fallback')
+      .slice(-20)
+      .map((t) => ({ role: t.role, content: t.content }));
+
     setTurns((prev) => [...prev, userTurn, botTurn]);
     setInput('');
     setStreaming(true);
@@ -79,15 +84,16 @@ export const QuasarChatWidget: React.FC<QuasarChatWidgetProps> = ({ open, onTogg
             prev.map((t) => (t.id === botId ? { ...t, content: t.content + delta } : t))
           );
         },
-        (model, sid) => {
+        (engine, sid) => {
           if (sid) {
             setSessionId(sid);
             localStorage.setItem('quasar_session_id', sid);
           }
           setTurns((prev) =>
-            prev.map((t) => (t.id === botId ? { ...t, model } : t))
+            prev.map((t) => (t.id === botId ? { ...t, model: engine } : t))
           );
-        }
+        },
+        historyPayload
       );
     } catch {
       setTurns((prev) =>
@@ -225,9 +231,10 @@ export const QuasarChatWidget: React.FC<QuasarChatWidgetProps> = ({ open, onTogg
             <input
               type="text"
               value={input}
+              maxLength={4000}
               onChange={(e) => setInput(e.target.value)}
               disabled={streaming}
-              placeholder={streaming ? 'QUASAR is responding...' : 'Ask QUASAR...'}
+              placeholder={streaming ? 'QUASAR is responding...' : 'Ask QUASAR anything...'}
               className="flex-1 bg-[#111] border border-[#2e2e2e] rounded-lg px-3 py-2 text-sm text-white outline-none focus:border-[var(--accent)] transition"
             />
             <button
