@@ -447,15 +447,35 @@ export async function submitContact(payload: {
     });
     const contentType = res.headers.get('content-type') || '';
     if (contentType.includes('application/json')) {
-      return await res.json();
+      const data: unknown = await res.json();
+      if (isRecord(data)) {
+        const message =
+          typeof data.message === 'string' && data.message
+            ? data.message
+            : typeof data.detail === 'string' && data.detail
+              ? data.detail
+              : res.ok
+                ? 'Message delivered successfully!'
+                : 'Unable to send your message right now. Please try again later.';
+        return {
+          status: typeof data.status === 'string' ? data.status : res.ok ? 'success' : 'error',
+          message,
+          ...(typeof data.reference_id === 'string' ? { reference_id: data.reference_id } : {}),
+        };
+      }
     }
+    return {
+      status: 'error',
+      message: res.ok
+        ? 'Unexpected response from contact service.'
+        : `Unable to send your message right now (HTTP ${res.status}). Please try again later.`,
+    };
   } catch {
-    // Static host fallback below
+    return {
+      status: 'error',
+      message: 'Network error while sending your message. Please try again shortly.',
+    };
   }
-  return {
-    status: 'error',
-    message: `Static hosting mode active — email directly at ${fallbackSeed.personal.email}`,
-  };
 }
 
 export interface QuasarHistoryMessage {

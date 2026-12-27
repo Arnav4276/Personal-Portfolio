@@ -57,12 +57,15 @@ export const ContactSection: React.FC<ContactSectionProps> = ({ personal }) => {
       } else {
         setFeedback({
           ok: false,
-          text: res.message || 'Email delivery failed. Please contact me directly.',
+          text: res.message || 'Unable to send your message right now. Please try again later.',
           refId: res.reference_id,
         });
       }
     } catch {
-      setFeedback({ ok: false, text: 'Network error while transmitting message.' });
+      setFeedback({
+        ok: false,
+        text: 'Network error while sending your message. Please try again shortly.',
+      });
     } finally {
       setSubmitting(false);
     }
@@ -201,6 +204,7 @@ export const ContactSection: React.FC<ContactSectionProps> = ({ personal }) => {
                   <input
                     type="text"
                     required
+                    maxLength={120}
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     placeholder="John Doe"
@@ -214,6 +218,7 @@ export const ContactSection: React.FC<ContactSectionProps> = ({ personal }) => {
                   <input
                     type="email"
                     required
+                    maxLength={254}
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="john@example.com"
@@ -245,6 +250,7 @@ export const ContactSection: React.FC<ContactSectionProps> = ({ personal }) => {
                 <textarea
                   rows={4}
                   required
+                  maxLength={5000}
                   value={message}
                   onChange={(e) => setMessage(e.target.value)}
                   placeholder="Let's build something..."

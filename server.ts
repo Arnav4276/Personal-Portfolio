@@ -6,6 +6,8 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import type { Request, Response, NextFunction } from 'express';
 import { GoogleGenAI, ThinkingLevel, type Content } from '@google/genai';
+import nodemailer from 'nodemailer';
+import type { Transporter } from 'nodemailer';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -1199,27 +1201,139 @@ app.get('/download/resume', (_req, res) => {
   res.download(resumePath, 'Arnav_Singh_Resume.png');
 });
 
+// --- CONTACT SMTP & RATE LIMIT HELPERS ---
+const MAX_CONTACT_NAME_LENGTH = 120;
+const MAX_CONTACT_EMAIL_LENGTH = 254;
+const MAX_CONTACT_SUBJECT_LENGTH = 160;
+const MAX_CONTACT_MESSAGE_LENGTH = 5000;
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+// Best-effort in-memory per-IP rate limit (serverless instances do not share memory).
+const CONTACT_RATE_LIMIT_MAX = 5;
+const CONTACT_RATE_LIMIT_WINDOW_MS = 10 * 60_000;
+const contactRateLimits = new Map<string, number[]>();
+
+let cachedSmtpKey = '';
+let cachedSmtpTransporter: Transporter | null = null;
+
+function checkContactRateLimit(req: Request): { allowed: boolean; retryAfterSec: number } {
+  const ip = getClientIp(req);
+  const now = Date.now();
+  const windowStart = now - CONTACT_RATE_LIMIT_WINDOW_MS;
+  const recent = (contactRateLimits.get(ip) ?? []).filter((ts) => ts > windowStart);
+
+  if (recent.length >= CONTACT_RATE_LIMIT_MAX) {
+    const oldest = recent[0] ?? now;
+    const retryAfterSec = Math.max(
+      1,
+      Math.ceil((oldest + CONTACT_RATE_LIMIT_WINDOW_MS - now) / 1000)
+    );
+    contactRateLimits.set(ip, recent);
+    return { allowed: false, retryAfterSec };
+  }
+
+  recent.push(now);
+  contactRateLimits.set(ip, recent);
+  if (contactRateLimits.size > 500) {
+    for (const [key, timestamps] of contactRateLimits.entries()) {
+      if (timestamps.every((ts) => ts <= windowStart)) {
+        contactRateLimits.delete(key);
+      }
+    }
+  }
+  return { allowed: true, retryAfterSec: 0 };
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function stripHeaderLineBreaks(value: string): string {
+  return value.replace(/[\r\n]+/g, ' ').trim();
+}
+
+function getSmtpConfig() {
+  const host = (process.env.SMTP_HOST || '').trim();
+  const parsedPort = Number((process.env.SMTP_PORT || '').trim() || 587);
+  const port = Number.isFinite(parsedPort) && parsedPort > 0 ? parsedPort : 587;
+  const username = (process.env.SMTP_USERNAME || '').trim();
+  const password = (process.env.SMTP_PASSWORD || '').replace(/\s+/g, '');
+  const fromEmail = (process.env.SMTP_FROM_EMAIL || username || '').trim();
+  const toEmail = (process.env.CONTACT_TO_EMAIL || CONTACT_TO_EMAIL || 'arnavsinghark4276@gmail.com').trim();
+  return { host, port, username, password, fromEmail, toEmail };
+}
+
+function getOrCreateSmtpTransporter(config: {
+  host: string;
+  port: number;
+  username: string;
+  password: string;
+}): Transporter {
+  const configHash = crypto
+    .createHash('sha256')
+    .update(`${config.host}:${config.port}:${config.username}:${config.password}`)
+    .digest('hex');
+
+  if (cachedSmtpTransporter && cachedSmtpKey === configHash) {
+    return cachedSmtpTransporter;
+  }
+
+  cachedSmtpTransporter = nodemailer.createTransport({
+    host: config.host,
+    port: config.port,
+    secure: config.port === 465,
+    auth: {
+      user: config.username,
+      pass: config.password,
+    },
+  });
+  cachedSmtpKey = configHash;
+  return cachedSmtpTransporter;
+}
+
 app.post('/api/contact', async (req, res) => {
+  const rateLimit = checkContactRateLimit(req);
+  if (!rateLimit.allowed) {
+    res.setHeader('Retry-After', String(rateLimit.retryAfterSec));
+    res.status(429).json({
+      status: 'error',
+      message: 'Too many contact submissions right now. Please wait a few minutes and try again.',
+    });
+    return;
+  }
+
   const body = isRecord(req.body) ? req.body : {};
   const name = typeof body.name === 'string' ? body.name.trim() : '';
   const email = typeof body.email === 'string' ? body.email.trim() : '';
-  const subject =
+  const rawSubject =
     typeof body.subject === 'string' && body.subject.trim()
       ? body.subject.trim()
       : 'Portfolio Inquiry';
+  const subject = rawSubject.slice(0, MAX_CONTACT_SUBJECT_LENGTH);
   const message = typeof body.message === 'string' ? body.message.trim() : '';
   const website = typeof body.website === 'string' ? body.website.trim() : '';
 
-  if (name.length < 2) {
-    res.status(400).json({ status: 'error', message: 'Please provide your name.' });
+  if (name.length < 2 || name.length > MAX_CONTACT_NAME_LENGTH) {
+    res.status(400).json({
+      status: 'error',
+      message: `Please provide a name between 2 and ${MAX_CONTACT_NAME_LENGTH} characters.`,
+    });
     return;
   }
-  if (!email.includes('@') || !email.split('@').pop()?.includes('.')) {
+  if (email.length > MAX_CONTACT_EMAIL_LENGTH || !EMAIL_PATTERN.test(email)) {
     res.status(400).json({ status: 'error', message: 'Please provide a valid email address.' });
     return;
   }
-  if (message.length < 5) {
-    res.status(400).json({ status: 'error', message: 'Message must be at least 5 characters.' });
+  if (message.length < 5 || message.length > MAX_CONTACT_MESSAGE_LENGTH) {
+    res.status(400).json({
+      status: 'error',
+      message: `Message must be between 5 and ${MAX_CONTACT_MESSAGE_LENGTH} characters.`,
+    });
     return;
   }
 
@@ -1232,45 +1346,102 @@ app.post('/api/contact', async (req, res) => {
   const datePart = new Date().toISOString().slice(0, 10).replace(/-/g, '');
   const refId = `MSG-${datePart}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
 
-  const msg: ContactRecord = {
-    id: nextMessageId++,
-    reference_id: refId,
-    name,
-    email,
-    subject,
-    message,
-    status: 'unread',
-    created_at: new Date().toISOString(),
-  };
-  messagesState.unshift(msg);
-  recordEvent('contact_submission', refId);
+  try {
+    const msg: ContactRecord = {
+      id: nextMessageId++,
+      reference_id: refId,
+      name,
+      email,
+      subject,
+      message,
+      status: 'unread',
+      created_at: new Date().toISOString(),
+    };
+    messagesState.unshift(msg);
+    recordEvent('contact_submission', refId);
+  } catch (storeErr) {
+    console.warn('[CONTACT] Non-fatal storage error:', storeErr);
+  }
 
-  if (CONTACT_WEBHOOK_URL) {
+  const smtp = getSmtpConfig();
+  if (smtp.host && smtp.username && smtp.password && smtp.fromEmail) {
     try {
-      const response = await fetch(CONTACT_WEBHOOK_URL, {
+      const transporter = getOrCreateSmtpTransporter(smtp);
+      const safeName = stripHeaderLineBreaks(name);
+      const safeEmail = stripHeaderLineBreaks(email);
+      const safeSubject = stripHeaderLineBreaks(subject);
+
+      await transporter.sendMail({
+        from: smtp.fromEmail,
+        to: smtp.toEmail,
+        replyTo: safeEmail,
+        subject: `[Portfolio] ${safeSubject} — ${safeName}`,
+        text: [
+          `New portfolio message (${refId})`,
+          '',
+          `Name: ${safeName}`,
+          `Email: ${safeEmail}`,
+          `Topic: ${safeSubject}`,
+          '',
+          'Message:',
+          message,
+        ].join('\n'),
+        html: [
+          `<p><strong>New portfolio message</strong> (${escapeHtml(refId)})</p>`,
+          `<p><strong>Name:</strong> ${escapeHtml(safeName)}<br/>`,
+          `<strong>Email:</strong> ${escapeHtml(safeEmail)}<br/>`,
+          `<strong>Topic:</strong> ${escapeHtml(safeSubject)}</p>`,
+          `<p><strong>Message:</strong><br/>${escapeHtml(message).replace(/\r?\n/g, '<br/>')}</p>`,
+        ].join(''),
+      });
+
+      res.status(200).json({
+        status: 'success',
+        message: 'Message delivered successfully!',
+        reference_id: refId,
+      });
+      return;
+    } catch (err) {
+      console.error('[CONTACT] Email error:', err);
+      res.status(500).json({
+        status: 'error',
+        message: `Unable to send your message right now. Please try again later or email ${smtp.toEmail} directly.`,
+        reference_id: refId,
+      });
+      return;
+    }
+  }
+
+  const webhookUrl = (process.env.CONTACT_WEBHOOK_URL || CONTACT_WEBHOOK_URL || '').trim();
+  if (webhookUrl) {
+    try {
+      const response = await fetch(webhookUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          text: `New portfolio inquiry (${refId}) from ${msg.name} <${msg.email}>: ${msg.message}`,
+          text: `New portfolio inquiry (${refId}) from ${name} <${email}>: ${message}`,
         }),
         signal: AbortSignal.timeout(4000),
       });
       if (response.ok) {
-        res.json({
+        res.status(200).json({
           status: 'success',
           message: 'Message delivered successfully!',
           reference_id: refId,
         });
         return;
       }
-    } catch {
-      // Fall through to honest delivery status below
+    } catch (err) {
+      console.error('[CONTACT] Email error:', err);
     }
   }
 
+  console.error(
+    '[CONTACT] Email error: missing SMTP configuration (SMTP_HOST, SMTP_USERNAME, SMTP_PASSWORD)'
+  );
   res.status(503).json({
     status: 'error',
-    message: `Message saved in session inbox, but outbound email delivery is not configured in this environment. Please email ${CONTACT_TO_EMAIL} directly.`,
+    message: `Email delivery is not configured on the server right now. Please email ${smtp.toEmail} directly.`,
     reference_id: refId,
   });
 });
