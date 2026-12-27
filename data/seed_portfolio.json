@@ -1,0 +1,241 @@
+{
+  "personal": {
+    "name": "Arnav Singh",
+    "headline": "AI Builder & Data Engineering Undergraduate",
+    "email": "arnavsinghark4276@gmail.com",
+    "github": "https://github.com/Arnav4276",
+    "linkedin": "https://www.linkedin.com/in/arnav-singh-444335383",
+    "github_username": "Arnav4276",
+    "location": "Varanasi, UP",
+    "intro": "I'm Arnav Singh, a web developer & AI builder currently pursuing a B.Tech CS with a specialisation in Artificial Intelligence and Machine Learning at GLA University, Mathura. Passionate about merging technical rigour with a human-centric design-thinking approach. I possess a robust technical foundation in Python, C, and SQL, enhanced by practical frontend engineering skills. In addition to my coursework, I have a profound interest in optimising hardware performance and delving into space sciences. Whether I am analysing environmental data or crafting web interfaces, I am fuelled by curiosity and a commitment to developing impactful solutions.",
+    "typing_phrases": [
+      "Building Resilient ETL Pipelines",
+      "Data Engineering And Design Thinking",
+      "Exploring Machine Learning",
+      "Diving Into Astrophysics..."
+    ],
+    "internships_summary": "Internships completed at Decode Labs, Pinnacle Labs & SkillCred.",
+    "baseline_stats": {
+      "commits": 420,
+      "repos": 15,
+      "internships": 3
+    }
+  },
+  "skills": [
+    { "name": "Leadership", "category": "Leadership & Strategy" },
+    { "name": "MS Azure Services (Cloud)", "category": "Cloud & Security" },
+    { "name": "Cloud Computing", "category": "Cloud & Security" },
+    { "name": "Deep Learning", "category": "AI & Machine Learning" },
+    { "name": "Generative AI", "category": "AI & Machine Learning" },
+    { "name": "CyberSecurity", "category": "Cloud & Security" },
+    { "name": "Prompt Writing", "category": "AI & Machine Learning" },
+    { "name": "Web Development", "category": "Engineering & Core" },
+    { "name": "Python Programming", "category": "Engineering & Core" },
+    { "name": "Machine Learning", "category": "AI & Machine Learning" },
+    { "name": "SQL(MySQL)", "category": "Data & Analytics" },
+    { "name": "Data Visualization", "category": "Data & Analytics" },
+    { "name": "Data Analytics", "category": "Data & Analytics" },
+    { "name": "EDA", "category": "Data & Analytics" },
+    { "name": "Data Science", "category": "Data & Analytics" },
+    { "name": "Risk Management", "category": "Leadership & Strategy" },
+    { "name": "AI Automations", "category": "AI & Machine Learning" }
+  ],
+  "certifications": [
+    {
+      "title": "Microsoft Azure (AZ-900)",
+      "issuer": "Microsoft",
+      "category": "Cloud & AI Foundations",
+      "link": "https://www.linkedin.com/feed/update/urn:li:activity:7463129919665999873/"
+    },
+    {
+      "title": "Introduction to Generative AI",
+      "issuer": "Google",
+      "category": "Cloud & AI Foundations",
+      "link": "https://www.linkedin.com/feed/update/urn:li:activity:7466069570366144513/"
+    },
+    {
+      "title": "Introduction to Image Generation",
+      "issuer": "Google",
+      "category": "Cloud & AI Foundations",
+      "link": "https://www.linkedin.com/feed/update/urn:li:activity:7464632054169800705/"
+    },
+    {
+      "title": "Data Science Job Simulation",
+      "issuer": "British Airways",
+      "category": "Industry Job Simulations",
+      "link": "https://www.linkedin.com/feed/update/urn:li:activity:7467855121381490688/"
+    },
+    {
+      "title": "Data Analytics Job Simulation",
+      "issuer": "Deloitte",
+      "category": "Industry Job Simulations",
+      "link": "https://www.linkedin.com/feed/update/urn:li:activity:7468217568164540416/"
+    },
+    {
+      "title": "Risk Job Simulation",
+      "issuer": "Goldman Sachs",
+      "category": "Industry Job Simulations",
+      "link": "https://www.linkedin.com/feed/update/urn:li:activity:7468579936283394049/"
+    },
+    {
+      "title": "Front-End Software Engineering Job Simulation",
+      "issuer": "Skyscanner",
+      "category": "Industry Job Simulations",
+      "link": "https://www.linkedin.com/feed/update/urn:li:activity:7466767943356387328/"
+    },
+    {
+      "title": "Pharmacy Technician Job Simulation",
+      "issuer": "Walmart",
+      "category": "Industry Job Simulations",
+      "link": "https://www.linkedin.com/feed/update/urn:li:activity:7468912065886212098/"
+    },
+    {
+      "title": "Cybersecurity Job Simulation",
+      "issuer": "Mastercard",
+      "category": "Industry Job Simulations",
+      "link": "https://www.linkedin.com/feed/update/urn:li:activity:7469002688182054912/"
+    },
+    {
+      "title": "Certification of Completion",
+      "issuer": "Decode Labs",
+      "category": "Professional Certifications",
+      "link": "https://lnkd.in/p/gbWSmCeh"
+    },
+    {
+      "title": "Certification of Completion",
+      "issuer": "SkillCred",
+      "category": "Professional Certifications",
+      "link": "https://lnkd.in/p/gbWSmCeh"
+    },
+    {
+      "title": "NPTEL Online Certification",
+      "issuer": "NPTEL",
+      "category": "Professional Certifications",
+      "link": "https://lnkd.in/p/gbWSmCeh"
+    },
+    {
+      "title": "Google Prompting Essentials Specialization Certificate",
+      "issuer": "Google",
+      "category": "Cloud & AI Foundations",
+      "link": "https://lnkd.in/p/gETSCNai"
+    },
+    {
+      "title": "Google AI Essentials Specialization Certificate",
+      "issuer": "Google",
+      "category": "Cloud & AI Foundations",
+      "link": "https://lnkd.in/p/g5VghWgW"
+    },
+    {
+      "title": "Certification of Foundation Course on AI Readiness",
+      "issuer": "AI Readiness Foundation Course",
+      "category": "Cloud & AI Foundations",
+      "link": "https://lnkd.in/p/gszKAvpw"
+    }
+  ],
+  "projects": [
+    {
+      "slug": "quasar-ai-chatbot",
+      "name": "QUASAR--The_AI_Chat_Bot",
+      "desc": "Interactive AI conversational interface built using Python and Chainlit.",
+      "repo": "https://github.com/Arnav4276/QUASAR--The_AI_Chat_Bot",
+      "domain": "Generative AI",
+      "tags": ["Python", "Chainlit", "Generative AI"]
+    },
+    {
+      "slug": "decode-labs-career-predictor",
+      "name": "Decode-Labs-Career-Predictor",
+      "desc": "Advanced machine-learning-powered web app for career trajectories.",
+      "repo": "https://github.com/Arnav4276/Decode-Labs-Career-Predictor",
+      "domain": "Machine Learning",
+      "tags": ["Python", "Machine Learning", "Web Development"]
+    },
+    {
+      "slug": "chronicle-blog-platform",
+      "name": "Chronicle--The-Blog-Post-Website",
+      "desc": "Modern blog platform to showcase articles in a sleek environment.",
+      "repo": "https://github.com/Arnav4276/Chronicle--The-Blog-Post-Website",
+      "domain": "Web Development",
+      "tags": ["Web Development", "Frontend", "Full-Stack"]
+    },
+    {
+      "slug": "decode-labs-iris-classifier",
+      "name": "Decode-Labs-Iris-Classifier",
+      "desc": "A dedicated, full-stack machine learning pipeline built to analyse the classic Iris Benchmark Dataset.",
+      "repo": "https://github.com/Arnav4276/Decode-Labs-Iris-Classifier",
+      "domain": "Machine Learning",
+      "tags": ["Python", "Machine Learning", "EDA", "Data Science"]
+    },
+    {
+      "slug": "scientific-desktop-calculator",
+      "name": "Scientific-Desktop-Calculator",
+      "desc": "A powerful, feature-rich, and visually stunning desktop calculator application.",
+      "repo": "https://github.com/Arnav4276/Scientific-Desktop-Calculator",
+      "domain": "Software Engineering",
+      "tags": ["Python", "Desktop UI"]
+    },
+    {
+      "slug": "sales-dashboard",
+      "name": "Sales Dashboard",
+      "desc": "A modern, interactive, and comprehensive sales dashboard built with Streamlit and Plotly.",
+      "repo": "https://github.com/Arnav4276/Sales-Dashboard",
+      "domain": "Data Analytics",
+      "tags": ["Python", "Streamlit", "Plotly", "Data Visualization", "Data Analytics"]
+    },
+    {
+      "slug": "ai-portfolio-generator",
+      "name": "AI Portfolio Generator",
+      "desc": "A Flask application that accepts TXT, PDF, and image resumes, extracts content with Gemini when needed, and generates standard and premium HTML portfolios.",
+      "repo": "https://github.com/Arnav4276/AI-Portfolio-Generator",
+      "live_url": "https://ai-portfolio-generator-six-chi.vercel.app/",
+      "domain": "Generative AI",
+      "tags": ["Python", "Flask", "Google Gemini API", "Jinja2", "HTML", "CSS"]
+    },
+    {
+      "slug": "devsecops-alert-noise-reduction",
+      "name": "DevSecOps Alert Noise Reduction & Automated Patching",
+      "desc": "A pipeline tool that reduces SAST alert noise by verifying exploitability and automatically generating code patches for legitimate CVEs.",
+      "repo": "https://github.com/Arnav4276/AIML-MINI-PROJECT",
+      "live_url": "https://miniproject22-27521.firebaseapp.com/",
+      "domain": "Cybersecurity",
+      "tags": ["Python", "TF-IDF", "Google Gemini API", "FastAPI", "Bandit", "Semgrep", "Python AST", "Next.js 16", "React 19", "Tailwind CSS 4", "SQLAlchemy", "Firebase Firestore"]
+    }
+  ],
+  "timeline": [
+    {
+      "year": "01/2021 - 12/2023",
+      "title": "Intermediate Schooling",
+      "subtitle": "Sunbeam English School Bhagwanpur",
+      "type": "edu"
+    },
+    {
+      "year": "01/2023 - 12/2025",
+      "title": "Intermediate",
+      "subtitle": "Sunbeam English School Bhagwanpur",
+      "type": "edu"
+    },
+    {
+      "year": "01/2025 - 12/2029",
+      "title": "B.Tech, AIML",
+      "subtitle": "GLA University",
+      "type": "edu"
+    },
+    {
+      "year": "06/2026 - 07/2026 (2 Months)",
+      "title": "Artificial Intelligence Intern",
+      "subtitle": "Decode Labs",
+      "type": "work"
+    },
+    {
+      "year": "06/2026 - 07/2026 (2 Months)",
+      "title": "Python Developer Intern",
+      "subtitle": "Pinnacle Labs",
+      "type": "work"
+    },
+    {
+      "year": "07/2026 - 09/2026 (3 Months)",
+      "title": "Summer Internship",
+      "subtitle": "SkillCred",
+      "type": "work"
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+# Environment & secrets
+.env
+.env.*
+!.env.example
+!frontend/.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.venv/
+venv/
+
+# Local database
+data/*.db
+*.sqlite
+*.sqlite3
+
+# Node & Vite frontend
+node_modules/
+frontend/dist/
+frontend/.build-*/
+*.tsbuildinfo
+
+# Local tooling / OS
+.github/modernize/
+.DS_Store
+Thumbs.db
