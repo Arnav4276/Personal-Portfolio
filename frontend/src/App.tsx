@@ -27,8 +27,8 @@ import { ProjectsSection } from './components/ProjectsSection';
 import { GithubProfileSection } from './components/GithubProfileSection';
 import { OrbitLabSection } from './components/OrbitLabSection';
 import { ContactSection } from './components/ContactSection';
-import { SocialLinks } from './components/SocialLinks';
-import { VideoBackground } from './components/VideoBackground';
+import { Footer } from './components/Footer';
+import { InterstellarBackground } from './components/InterstellarBackground';
 import { QuasarChatWidget } from './components/QuasarChatWidget';
 import { TerminalMode } from './components/TerminalMode';
 import { RecruiterBriefMode } from './components/RecruiterBriefMode';
@@ -295,7 +295,7 @@ export function App() {
 
   return (
     <div className="min-h-screen text-[#f3f3f3] pb-10">
-      <VideoBackground reducedMotion={reducedMotion} theme={theme} />
+      <InterstellarBackground reducedMotion={reducedMotion} theme={theme} />
       <Navbar
         mode={mode}
         onModeChange={(next) => {
@@ -406,16 +406,28 @@ export function App() {
         />
       )}
 
-      <footer className="py-8 text-center px-4 mb-10 md:mb-14">
-        <SocialLinks
-          personal={portfolio.personal}
-          onInteractSound={() => playTactileSound('click', soundEnabled)}
-          className="justify-center mb-5"
-        />
-        <p className="text-gray-500 code-font text-xs sm:text-sm">
-          SYSTEM INITIATED // {portfolio.year} // {portfolio.personal.name.toUpperCase()}
-        </p>
-      </footer>
+      <Footer
+        personal={portfolio.personal}
+        year={portfolio.year}
+        counts={{
+          projects: stats?.projects ?? portfolio.projects.length,
+          certifications: stats?.certificates ?? portfolio.certifications.length,
+          internships:
+            stats?.internships ??
+            portfolio.timeline.filter((entry) => entry.type === 'work').length,
+          skills: portfolio.skills.length,
+        }}
+        mode={mode}
+        reducedMotion={reducedMotion}
+        onModeChange={setMode}
+        onPreviewResume={() => setResumeOpen(true)}
+        onOpenQuasar={() => setQuasarOpen(true)}
+        onOpenCommandPalette={() => {
+          playTactileSound('open', soundEnabled);
+          setPaletteOpen(true);
+        }}
+        onInteractSound={() => playTactileSound('click', soundEnabled)}
+      />
 
       {mode === 'showcase' && (
         <BottomDock
