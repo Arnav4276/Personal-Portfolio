@@ -1,13 +1,3 @@
----
-title: Arnav Singh Portfolio
-emoji: 🚀
-colorFrom: red
-colorTo: gray
-sdk: docker
-app_port: 7860
-pinned: false
----
-
 <div align="center">
 
 <!-- Animated Header Banner -->
@@ -37,7 +27,7 @@ pinned: false
   <a href="#-system-architecture"><strong>Architecture</strong></a> •
   <a href="#-featured-projects"><strong>Projects</strong></a> •
   <a href="#-journey--internships"><strong>Journey</strong></a> •
-  <a href="#-deploy-on-render"><strong>Render Deploy</strong></a> •
+  <a href="#-deploy-free-no-card-on-hugging-face-spaces"><strong>Deploy</strong></a> •
   <a href="#-local-development"><strong>Quick Start</strong></a> •
   <a href="#-connect-with-me"><strong>Connect</strong></a>
 </p>
@@ -171,7 +161,7 @@ flowchart LR
 This repository includes a Docker configuration (`Dockerfile` + `app_port: 7860`) ready to run both the frontend and backend together on **Hugging Face Spaces** for free without a credit card:
 
 1. Create a free Space at [huggingface.co/new-space](https://huggingface.co/new-space) with **SDK = Docker** and **CPU Basic (Free)**.
-2. Push this repository to your Space Git remote (with your Hugging Face **Access Token** as password):
+2. Keep the default YAML header that Hugging Face generates at the top of the Space's `README.md` (`sdk: docker` and `app_port: 7860`), or paste it into **Files → README.md** on Hugging Face after uploading/pushing your code:
    ```bash
    git push https://huggingface.co/spaces/<YOUR_HF_USERNAME>/<YOUR_SPACE_NAME> main
    ```
