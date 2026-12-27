@@ -25,5 +25,6 @@ frontend/.build-*/
 
 # Local tooling / OS
 .github/modernize/
+.playwright-cli/
 .DS_Store
 Thumbs.db

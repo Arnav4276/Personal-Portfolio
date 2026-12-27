@@ -399,59 +399,112 @@ main section h2.text-3xl {
   border-color: #222222 !important;
 }
 
-/* Signature Glitch Heading */
-.glitch {
+/* Signature Kinetic Name Heading */
+.hero-name-heading {
   position: relative;
   color: var(--text-main);
   z-index: 1;
   display: inline-block;
 }
 
-.glitch::before,
-.glitch::after {
-  content: attr(data-text);
+.hero-name-char {
+  display: inline-block;
+  color: var(--text-main);
+  will-change: transform, opacity, filter, text-shadow;
+  transition:
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 240ms ease,
+    text-shadow 240ms ease;
+  animation:
+    hero-letter-reveal 0.62s cubic-bezier(0.22, 1, 0.36, 1) calc(var(--char-i, 0) * 34ms) both,
+    hero-letter-wave 6.4s ease-in-out calc(1.1s + var(--char-i, 0) * 85ms) infinite;
+}
+
+.hero-name-char:hover {
+  transform: translate3d(0, -4px, 0);
+  color: var(--accent-hover);
+  text-shadow: 0 0 22px var(--accent-glow);
+}
+
+.hero-name-track {
+  position: relative;
+  height: 2px;
+  width: min(220px, 55%);
+  background: color-mix(in srgb, var(--border-subtle) 85%, transparent);
+  border-radius: 9999px;
+  overflow: hidden;
+  transform-origin: left center;
+  animation: hero-track-grow 0.7s cubic-bezier(0.22, 1, 0.36, 1) 0.25s both;
+}
+
+.hero-name-track::after {
+  content: '';
   position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  color: transparent;
+  inset: 0;
+  width: 44%;
+  border-radius: 9999px;
+  background: linear-gradient(90deg, transparent, var(--accent), var(--accent-hover), transparent);
+  box-shadow: 0 0 12px var(--accent-glow);
+  animation: hero-track-glint 4.2s ease-in-out infinite;
 }
 
-.glitch::before {
-  left: 2px;
-  text-shadow: -2px 0 var(--accent);
-  clip: rect(24px, 550px, 90px, 0);
-  animation: glitch-anim-2 3s infinite linear alternate-reverse;
-  z-index: -1;
+@keyframes hero-letter-reveal {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 16px, 0) scale(0.96);
+    filter: blur(5px);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+    filter: blur(0);
+  }
 }
 
-.glitch::after {
-  left: -2px;
-  text-shadow: -2px 0 #3b82f6;
-  clip: rect(85px, 550px, 140px, 0);
-  animation: glitch-anim 2.5s infinite linear alternate-reverse;
-  z-index: -2;
+@keyframes hero-letter-wave {
+  0%, 14%, 100% {
+    color: var(--text-main);
+    transform: translate3d(0, 0, 0);
+    text-shadow: 0 0 0 transparent;
+  }
+  6% {
+    color: var(--accent-hover);
+    transform: translate3d(0, -2.5px, 0);
+    text-shadow: 0 0 20px var(--accent-glow);
+  }
 }
 
-@keyframes glitch-anim {
-  0% { clip: rect(10px, 9999px, 44px, 0); }
-  50% { clip: rect(36px, 9999px, 72px, 0); }
-  100% { clip: rect(65px, 9999px, 12px, 0); }
+@keyframes hero-track-grow {
+  from {
+    opacity: 0;
+    transform: scaleX(0);
+  }
+  to {
+    opacity: 1;
+    transform: scaleX(1);
+  }
 }
 
-@keyframes glitch-anim-2 {
-  0% { clip: rect(50px, 9999px, 80px, 0); }
-  50% { clip: rect(22px, 9999px, 55px, 0); }
-  100% { clip: rect(15px, 9999px, 90px, 0); }
+@keyframes hero-track-glint {
+  0% {
+    transform: translateX(-115%);
+  }
+  60%, 100% {
+    transform: translateX(260%);
+  }
 }
 
-.reduced-motion .glitch::before,
-.reduced-motion .glitch::after,
-[data-color-scheme="light"] .glitch::before,
-[data-color-scheme="light"] .glitch::after {
+.reduced-motion .hero-name-char,
+.reduced-motion .hero-name-track,
+.reduced-motion .hero-name-track::after {
   animation: none !important;
-  display: none;
+  opacity: 1 !important;
+  transform: none !important;
+  filter: none !important;
+}
+
+.reduced-motion .hero-name-char:hover {
+  transform: none;
 }
 
 .type-cursor {

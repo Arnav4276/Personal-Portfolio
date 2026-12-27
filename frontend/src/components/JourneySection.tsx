@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowDownUp, Briefcase, GraduationCap } from 'lucide-react';
+import { ArrowDownUp, Briefcase, FolderGit2, GraduationCap } from 'lucide-react';
 import type { TimelineEntry } from '../types/portfolio';
 
 interface JourneySectionProps {
@@ -105,7 +105,7 @@ export const JourneySection: React.FC<JourneySectionProps> = ({
                       isLeft ? 'md:text-right md:pr-4' : 'md:text-left md:pl-4'
                     }`}
                   >
-                    <div className="surface-card p-5 hover:-translate-y-1">
+                    <div className="surface-card surface-card-top-bar p-5 sm:p-6 hover:-translate-y-1">
                       <div
                         className={`flex items-center gap-2 mb-2 ${
                           isLeft ? 'md:justify-end' : 'justify-start'
@@ -127,6 +127,57 @@ export const JourneySection: React.FC<JourneySectionProps> = ({
                         <Icon className="w-4 h-4 text-gray-500 shrink-0" />
                         <span>{item.subtitle}</span>
                       </p>
+
+                      {(item.description ||
+                        (item.highlights && item.highlights.length > 0) ||
+                        (item.projects && item.projects.length > 0)) && (
+                        <div className="mt-3.5 pt-3.5 border-t border-[#262626] text-left space-y-3">
+                          {item.description && (
+                            <p className="text-xs sm:text-[13px] text-gray-300 leading-relaxed">
+                              {item.description}
+                            </p>
+                          )}
+
+                          {item.highlights && item.highlights.length > 0 && (
+                            <ul className="space-y-2">
+                              {item.highlights.map((point) => (
+                                <li
+                                  key={point}
+                                  className="flex items-start gap-2 text-xs sm:text-[13px] text-gray-300 leading-relaxed"
+                                >
+                                  <span
+                                    className="mt-1.5 w-1.5 h-1.5 rounded-full shrink-0"
+                                    style={{ background: 'var(--accent)' }}
+                                  />
+                                  <span>{point}</span>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+
+                          {item.projects && item.projects.length > 0 && (
+                            <div className="pt-0.5">
+                              <p className="text-[10px] code-font uppercase tracking-wider text-gray-500 mb-2 flex items-center gap-1.5">
+                                <FolderGit2 className="w-3.5 h-3.5 text-[var(--accent)]" />
+                                Projects Built
+                              </p>
+                              <div className="flex flex-wrap gap-1.5">
+                                {item.projects.map((proj, pIdx) => (
+                                  <span
+                                    key={proj}
+                                    className="inline-flex items-center gap-1.5 text-[11px] code-font px-2.5 py-1 rounded-md bg-[#141414] border border-[#262626] text-gray-200"
+                                  >
+                                    <span className="text-[var(--accent)] font-bold">
+                                      {String(pIdx + 1).padStart(2, '0')}
+                                    </span>
+                                    <span>{proj}</span>
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </div>
                   </div>
                 </div>

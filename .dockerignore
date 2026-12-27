@@ -1,9 +1,8 @@
 .env
-.venv/
-venv/
-__pycache__/
-*.pyc
-.pytest_cache/
+.env.*
+node_modules/
 frontend/node_modules/
-data/portfolio.db
+frontend/dist/
+.playwright-cli/
 .git/
+.DS_Store

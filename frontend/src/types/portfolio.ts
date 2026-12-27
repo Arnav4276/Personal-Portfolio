@@ -57,6 +57,9 @@ export interface TimelineEntry {
   title: string;
   subtitle: string;
   type: 'edu' | 'work' | 'proj';
+  description?: string;
+  highlights?: string[];
+  projects?: string[];
   sort_order: number;
   is_visible: boolean;
 }

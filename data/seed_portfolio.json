@@ -203,7 +203,7 @@
   "timeline": [
     {
       "year": "01/2021 - 12/2023",
-      "title": "Intermediate Schooling",
+      "title": "High Schooling",
       "subtitle": "Sunbeam English School Bhagwanpur",
       "type": "edu"
     },
@@ -217,25 +217,50 @@
       "year": "01/2025 - 12/2029",
       "title": "B.Tech, AIML",
       "subtitle": "GLA University",
-      "type": "edu"
+      "type": "edu",
+      "description": "A web developer & AI builder currently pursuing a B.Tech CS with a specialisation in Artificial Intelligence and Machine Learning at GLA University, Mathura. Passionate about merging technical rigour with a human-centric design-thinking approach."
     },
     {
       "year": "06/2026 - 07/2026 (2 Months)",
       "title": "Artificial Intelligence Intern",
       "subtitle": "Decode Labs",
-      "type": "work"
+      "type": "work",
+      "description": "Over this intensive month-long programme, I bridged the critical gap between academic frameworks and production-grade problem-solving. It was an immersive, hands-on dive into the practical complexities of deploying AI solutions outside of a controlled sandbox.",
+      "projects": [
+        "QUASAR - The AI Chatbot",
+        "Iris Dataset Classifier",
+        "Career Predictor"
+      ]
     },
     {
       "year": "06/2026 - 07/2026 (2 Months)",
       "title": "Python Developer Intern",
       "subtitle": "Pinnacle Labs",
-      "type": "work"
+      "type": "work",
+      "highlights": [
+        "Immersed myself in Python programming and participated in an intensive training focused on Python development.",
+        "Collaborated with a skilled team to create innovative software engineering solutions.",
+        "Enhanced my programming and technical skills while contributing to real-world projects in a dynamic startup atmosphere."
+      ],
+      "projects": [
+        "Scientific Desktop Calculator App",
+        "Chronicle - The Blog Post Website"
+      ]
     },
     {
       "year": "07/2026 - 09/2026 (3 Months)",
       "title": "Summer Internship",
       "subtitle": "SkillCred",
-      "type": "work"
+      "type": "work",
+      "highlights": [
+        "Engineered a generative AI web application that dynamically builds customised portfolio websites by parsing and extracting data directly from user resumes (AI Portfolio Generator).",
+        "Trained and optimised deep learning architectures, implementing Recurrent Neural Networks (RNNs) and LSTMs, while actively deploying Large Language Models (LLMs) and Transformer frameworks.",
+        "Developed an interactive Streamlit sales dashboard for an industrial client, architecting the backend data pipeline with PostgreSQL and Supabase while establishing robust API integrations via Postman (Sales Dashboard)."
+      ],
+      "projects": [
+        "AI Portfolio Generator",
+        "Sales Dashboard"
+      ]
     }
   ]
 }

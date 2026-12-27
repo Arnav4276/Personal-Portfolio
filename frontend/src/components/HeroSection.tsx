@@ -152,7 +152,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
   return (
     <section
       id="intro"
-      className="min-h-screen flex items-center justify-center pt-32 pb-20 px-6 relative"
+      className="min-h-screen flex items-center justify-center pt-28 pb-16 px-6 relative"
     >
       <div
         className="hero-glow pointer-events-none absolute top-28 left-1/2 -translate-x-1/2 h-[340px] rounded-full blur-[140px] opacity-20"
@@ -171,12 +171,42 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
             </span>
           </div>
 
-          <h1
-            className="hero-title font-black mb-3 text-white glitch tracking-tight"
-            data-text={personal.name.toUpperCase()}
-          >
-            {personal.name.toUpperCase()}
-          </h1>
+          <div className="mb-3.5">
+            <h1
+              className="hero-title hero-name-heading font-black tracking-tight"
+              aria-label={personal.name.toUpperCase()}
+            >
+              <span aria-hidden="true" className="inline-flex flex-wrap gap-x-[0.26em]">
+                {(() => {
+                  let charIndex = 0;
+                  return personal.name
+                    .toUpperCase()
+                    .trim()
+                    .split(/\s+/)
+                    .map((word, wordIdx) => (
+                      <span
+                        key={`${word}-${wordIdx}`}
+                        className="inline-block whitespace-nowrap"
+                      >
+                        {word.split('').map((ch) => {
+                          const currentIdx = charIndex++;
+                          return (
+                            <span
+                              key={`${currentIdx}-${ch}`}
+                              className="hero-name-char"
+                              style={{ '--char-i': currentIdx } as React.CSSProperties}
+                            >
+                              {ch}
+                            </span>
+                          );
+                        })}
+                      </span>
+                    ));
+                })()}
+              </span>
+            </h1>
+            <div className="hero-name-track mt-2.5" aria-hidden="true" />
+          </div>
 
           <p className="text-xs sm:text-sm code-font text-gray-400 mb-3 tracking-wide">
             {headlineText}
@@ -254,7 +284,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
           </div>
         </div>
 
-        <div className="order-1 lg:order-2 flex justify-center">
+        <div className="order-1 lg:order-2 flex justify-center lg:self-start lg:-mt-1">
           <div
             ref={cardRef}
             onMouseMove={handleMouseMove}

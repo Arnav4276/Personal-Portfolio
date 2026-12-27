@@ -157,15 +157,29 @@ export function buildFallbackPortfolio(query?: string): PortfolioBundle {
     is_visible: true,
   }));
 
-  const timeline = fallbackSeed.timeline.map((t, idx) => ({
-    id: idx + 1,
-    year: t.year,
-    title: t.title,
-    subtitle: t.subtitle,
-    type: t.type as 'edu' | 'work' | 'proj',
-    sort_order: idx,
-    is_visible: true,
-  }));
+  const timeline = fallbackSeed.timeline.map((t, idx) => {
+    const entry = t as {
+      year: string;
+      title: string;
+      subtitle: string;
+      type: 'edu' | 'work' | 'proj';
+      description?: string;
+      highlights?: string[];
+      projects?: string[];
+    };
+    return {
+      id: idx + 1,
+      year: entry.year,
+      title: entry.title,
+      subtitle: entry.subtitle,
+      type: entry.type,
+      ...(entry.description ? { description: entry.description } : {}),
+      ...(entry.highlights ? { highlights: entry.highlights } : {}),
+      ...(entry.projects ? { projects: entry.projects } : {}),
+      sort_order: idx,
+      is_visible: true,
+    };
+  });
 
   const typeLabels: Record<string, string> = {
     edu: 'Education',
@@ -225,7 +239,10 @@ export function buildFallbackPortfolio(query?: string): PortfolioBundle {
       (t) =>
         t.title.toLowerCase().includes(needle) ||
         t.subtitle.toLowerCase().includes(needle) ||
-        t.year.toLowerCase().includes(needle)
+        t.year.toLowerCase().includes(needle) ||
+        (t.description && t.description.toLowerCase().includes(needle)) ||
+        (t.highlights && t.highlights.some((h) => h.toLowerCase().includes(needle))) ||
+        (t.projects && t.projects.some((p) => p.toLowerCase().includes(needle)))
     ),
   };
 }

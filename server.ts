@@ -65,7 +65,15 @@ interface SeedFile {
     domain: string;
     tags: string[];
   }[];
-  timeline: { year: string; title: string; subtitle: string; type: 'edu' | 'work' | 'proj' }[];
+  timeline: {
+    year: string;
+    title: string;
+    subtitle: string;
+    type: 'edu' | 'work' | 'proj';
+    description?: string;
+    highlights?: string[];
+    projects?: string[];
+  }[];
 }
 
 interface SkillRecord {
@@ -110,6 +118,9 @@ interface TimelineRecord {
   title: string;
   subtitle: string;
   type: 'edu' | 'work' | 'proj';
+  description?: string;
+  highlights?: string[];
+  projects?: string[];
   sort_order: number;
   is_visible: boolean;
 }
@@ -227,6 +238,9 @@ function seedStore(forceReset = false): void {
       title: t.title,
       subtitle: t.subtitle,
       type: t.type,
+      ...(t.description ? { description: t.description } : {}),
+      ...(t.highlights ? { highlights: t.highlights } : {}),
+      ...(t.projects ? { projects: t.projects } : {}),
       sort_order: idx,
       is_visible: true,
     }));
@@ -990,7 +1004,10 @@ app.get('/api/portfolio', (req, res) => {
       (t) =>
         t.title.toLowerCase().includes(q) ||
         t.subtitle.toLowerCase().includes(q) ||
-        t.year.toLowerCase().includes(q)
+        t.year.toLowerCase().includes(q) ||
+        (t.description && t.description.toLowerCase().includes(q)) ||
+        (t.highlights && t.highlights.some((h) => h.toLowerCase().includes(q))) ||
+        (t.projects && t.projects.some((p) => p.toLowerCase().includes(q)))
     ),
   });
 });
@@ -1422,12 +1439,22 @@ app.post('/api/admin/timeline', requireAdmin, (req, res) => {
     res.status(400).json({ detail: 'Year, title, subtitle, and valid type are required.' });
     return;
   }
+  const description = typeof body.description === 'string' ? body.description.trim() : '';
+  const highlights = Array.isArray(body.highlights)
+    ? body.highlights.filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+    : [];
+  const projects = Array.isArray(body.projects)
+    ? body.projects.filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+    : [];
   const row: TimelineRecord = {
     id: nextTimelineId++,
     year,
     title,
     subtitle,
     type,
+    ...(description ? { description } : {}),
+    ...(highlights.length > 0 ? { highlights } : {}),
+    ...(projects.length > 0 ? { projects } : {}),
     sort_order: typeof body.sort_order === 'number' ? body.sort_order : 0,
     is_visible: body.is_visible !== false,
   };

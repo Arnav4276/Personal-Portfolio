@@ -1,19 +1,27 @@
 services:
   - type: web
     name: arnav-singh-portfolio
-    runtime: python
+    runtime: node
     plan: free
-    buildCommand: |
-      pip install -r requirements.txt
-      cd frontend && npm install && npm run build
-    startCommand: uvicorn app:app --host 0.0.0.0 --port $PORT
+    buildCommand: npm install --include=dev && npm run build
+    startCommand: npm start
     healthCheckPath: /api/health
     envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: 22.24.0
+      - key: GEMINI_API_KEY
+        sync: false
       - key: GOOGLE_API_KEY
         sync: false
       - key: ADMIN_PASSWORD
         sync: false
       - key: GITHUB_TOKEN
         sync: false
-      - key: DATABASE_URL
+      - key: JWT_SECRET
+        sync: false
+      - key: CONTACT_TO_EMAIL
+        sync: false
+      - key: CONTACT_WEBHOOK_URL
         sync: false
