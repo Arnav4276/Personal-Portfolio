@@ -18,7 +18,7 @@
   <img src="https://img.shields.io/badge/Express-5-000000?style=for-the-badge&logo=express&logoColor=white" alt="Express 5" />
   <img src="https://img.shields.io/badge/Tailwind_CSS-v4-0F172A?style=for-the-badge&logo=tailwindcss&logoColor=38BDF8" alt="Tailwind CSS v4" />
   <img src="https://img.shields.io/badge/Gemini_AI-QUASAR-8E75B2?style=for-the-badge&logo=googlegemini&logoColor=white" alt="Google Gemini AI" />
-  <img src="https://img.shields.io/badge/HF_Spaces-Docker_Ready-FFD21E?style=for-the-badge&logo=huggingface&logoColor=black" alt="Hugging Face Spaces Ready" />
+  <img src="https://img.shields.io/badge/Vercel-Full--Stack_Ready-000000?style=for-the-badge&logo=vercel&logoColor=white" alt="Vercel Full-Stack Ready" />
 </p>
 
 <!-- Quick Jump Bar -->
@@ -27,7 +27,7 @@
   <a href="#-system-architecture"><strong>Architecture</strong></a> •
   <a href="#-featured-projects"><strong>Projects</strong></a> •
   <a href="#-journey--internships"><strong>Journey</strong></a> •
-  <a href="#-deploy-free-no-card-on-hugging-face-spaces"><strong>Deploy</strong></a> •
+  <a href="#-deploy-free-no-card-on-vercel"><strong>Deploy</strong></a> •
   <a href="#-local-development"><strong>Quick Start</strong></a> •
   <a href="#-connect-with-me"><strong>Connect</strong></a>
 </p>
@@ -100,6 +100,8 @@ flowchart LR
 
 ```text
 ├── server.ts                  # Unified Express 5 backend + SPA & Vite dev middleware
+├── api/index.ts               # Vercel Serverless Function wrapper exporting Express app
+├── vercel.json                # Vercel full-stack build, rewrite & asset bundling config
 ├── data/seed_portfolio.json   # Verified baseline data (profile, skills, certs, projects, timeline)
 ├── static/                    # Static profile & resume PNG assets served by Express
 ├── render.yaml                # Render Web Service Node.js deployment blueprint
@@ -156,23 +158,22 @@ flowchart LR
 
 ---
 
-## ☁️ Deploy Free (No Card) on Hugging Face Spaces
+## ▲ Deploy Free (No Card) on Vercel
 
-This repository includes a Docker configuration (`Dockerfile` + `app_port: 7860`) ready to run both the frontend and backend together on **Hugging Face Spaces** for free without a credit card:
+This repository includes `vercel.json` and `api/index.ts` so both the **React/Vite frontend** (`frontend/dist`) and **Express 5 backend** (`/api/*` & `/download/*`) deploy together on **Vercel** for free without a credit card:
 
-1. Create a free Space at [huggingface.co/new-space](https://huggingface.co/new-space) with **SDK = Docker** and **CPU Basic (Free)**.
-2. Keep the default YAML header that Hugging Face generates at the top of the Space's `README.md` (`sdk: docker` and `app_port: 7860`), or paste it into **Files → README.md** on Hugging Face after uploading/pushing your code:
-   ```bash
-   git push https://huggingface.co/spaces/<YOUR_HF_USERNAME>/<YOUR_SPACE_NAME> main
-   ```
-3. Add optional secrets under **Settings → Variables and secrets**:
+1. Push your latest code to GitHub.
+2. Go to [vercel.com/new](https://vercel.com/new), log in with GitHub, and click **Import** on this repository.
+3. Leave the framework/build settings as detected (already configured in `vercel.json`: **Build Command** `npm run build`, **Output Directory** `frontend/dist`).
+4. *(Optional)* Under **Environment Variables**, add:
    - `GEMINI_API_KEY` *(enables live Gemini responses in QUASAR Chat)*
    - `ADMIN_PASSWORD` *(enables `/admin` Owner Studio)*
    - `GITHUB_TOKEN` *(higher GitHub API rate limits for live repository/contribution sync)*
    - `CONTACT_WEBHOOK_URL` / `CONTACT_TO_EMAIL` *(optional contact notifications)*
+5. Click **Deploy** at the bottom of the page.
 
 <details>
-<summary><strong>Alternative: Render / Local Docker Container</strong></summary>
+<summary><strong>Alternative: Docker / Render Container</strong></summary>
 
 ```bash
 docker build -t arnav-portfolio .

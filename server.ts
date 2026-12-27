@@ -10,12 +10,25 @@ import { GoogleGenAI } from '@google/genai';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const BASE_DIR = __dirname;
+function resolveBaseDir(): string {
+  const candidates = [__dirname, path.resolve(__dirname, '..'), process.cwd()];
+  for (const candidate of candidates) {
+    if (fs.existsSync(path.join(candidate, 'data', 'seed_portfolio.json'))) {
+      return candidate;
+    }
+  }
+  return __dirname;
+}
+
+const BASE_DIR = resolveBaseDir();
 const DATA_DIR = path.join(BASE_DIR, 'data');
 const SEED_FILE = path.join(DATA_DIR, 'seed_portfolio.json');
-const STATIC_DIR = fs.existsSync(path.join(BASE_DIR, 'static'))
-  ? path.join(BASE_DIR, 'static')
-  : path.join(BASE_DIR, 'frontend', 'public', 'static');
+const STATIC_DIR =
+  [
+    path.join(BASE_DIR, 'static'),
+    path.join(BASE_DIR, 'frontend', 'public', 'static'),
+    path.join(BASE_DIR, 'frontend', 'dist', 'static'),
+  ].find((dir) => fs.existsSync(dir)) ?? path.join(BASE_DIR, 'static');
 const FRONTEND_DIR = path.join(BASE_DIR, 'frontend');
 const FRONTEND_DIST_DIR = path.join(FRONTEND_DIR, 'dist');
 
@@ -1539,4 +1552,20 @@ async function startServer(): Promise<void> {
   });
 }
 
-void startServer();
+export { app };
+export default app;
+
+function isDirectServerEntry(): boolean {
+  if (process.env.VERCEL || process.env.NOW_REGION) return false;
+  const entry = process.argv[1];
+  if (!entry) return false;
+  try {
+    return fs.realpathSync(path.resolve(entry)) === fs.realpathSync(__filename);
+  } catch {
+    return path.resolve(entry) === __filename;
+  }
+}
+
+if (isDirectServerEntry()) {
+  void startServer();
+}
