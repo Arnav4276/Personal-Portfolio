@@ -49,7 +49,8 @@ const CORS_ORIGINS = (process.env.CORS_ORIGINS || '')
   .filter(Boolean);
 
 function getGeminiApiKey(): string {
-  return (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim();
+  const raw = (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim();
+  return raw.replace(/^['"]|['"]$/g, '').trim();
 }
 
 interface SeedPersonal {
@@ -197,6 +198,13 @@ let nextCertId = 1;
 let nextProjectId = 1;
 let nextTimelineId = 1;
 let nextMessageId = 1;
+let cachedPortfolioContextJson: string | null = null;
+let cachedQuasarSystemInstruction: string | null = null;
+
+function invalidateQuasarContextCache(): void {
+  cachedPortfolioContextJson = null;
+  cachedQuasarSystemInstruction = null;
+}
 
 const EMPTY_SEED_FALLBACK: SeedFile = {
   personal: {
@@ -288,6 +296,7 @@ function seedStore(forceReset = false): void {
       is_visible: true,
     }));
     nextTimelineId = timelineState.length + 1;
+    invalidateQuasarContextCache();
   }
 }
 
@@ -388,8 +397,12 @@ function getContextDictionary() {
 }
 
 function getSafePortfolioContextJson(): string {
+  if (cachedPortfolioContextJson !== null) {
+    return cachedPortfolioContextJson;
+  }
   try {
-    return JSON.stringify(getContextDictionary(), null, 2);
+    cachedPortfolioContextJson = JSON.stringify(getContextDictionary());
+    return cachedPortfolioContextJson;
   } catch (err) {
     console.warn('[QUASAR] Unable to serialize portfolio context:', err);
     return '{}';
@@ -884,10 +897,12 @@ async function getLiveStats(forceRefresh = false) {
 }
 
 // --- QUASAR AI ENGINE ---
-const DEFAULT_PRIMARY_MODEL = 'gemini-helium';
-const FALLBACK_MODELS = ['gemini-4-hydrogen', 'gemini-3.5-flash-lite'] as const;
+const DEFAULT_PRIMARY_MODEL = 'gemini-3.5-flash-lite';
+const FALLBACK_MODELS = ['gemini-3.1-flash-lite', 'gemini-helium'] as const;
 const MAX_CHAT_MESSAGE_LENGTH = 4000;
-const MAX_CHAT_HISTORY_MESSAGES = 20;
+const MAX_CHAT_HISTORY_MESSAGES = 10;
+const QUASAR_MAX_OUTPUT_TOKENS = 1024;
+const QUASAR_FIRST_CHUNK_TIMEOUT_MS = 12_000;
 const QUASAR_ERROR_FALLBACK_MESSAGE =
   'QUASAR could not reach the AI model right now. Please try again shortly.';
 
@@ -896,7 +911,25 @@ const CHAT_RATE_LIMIT_MAX = 20;
 const CHAT_RATE_LIMIT_WINDOW_MS = 60_000;
 const chatRateLimits = new Map<string, number[]>();
 
-type QuasarFailureReason = 'missing-api-key' | 'rate-limited' | 'upstream-error';
+let cachedGenAiApiKey = '';
+let cachedGenAiClient: GoogleGenAI | null = null;
+
+type QuasarFailureReason =
+  | 'missing-api-key'
+  | 'invalid-api-key'
+  | 'rate-limited'
+  | 'upstream-error';
+
+const QUASAR_INVALID_KEY_MESSAGE =
+  'QUASAR could not authenticate with the Gemini API right now. Please verify the server API key configuration.';
+
+function getQuasarThinkingLevel(modelName: string): ThinkingLevel {
+  const lower = modelName.toLowerCase();
+  if (lower.includes('hydrogen') || lower.includes('3.8-flash') || lower.includes('neon')) {
+    return ThinkingLevel.LOW;
+  }
+  return ThinkingLevel.MINIMAL;
+}
 
 function getClientIp(req: Request): string {
   const forwarded = req.headers['x-forwarded-for'];
@@ -939,21 +972,23 @@ function getQuasarModelsToTry(): string[] {
   return Array.from(new Set([configured, ...FALLBACK_MODELS]));
 }
 
-function getThinkingLevelForModel(modelName: string): ThinkingLevel {
-  if (modelName === 'gemini-helium' || modelName === 'gemini-3.5-flash-lite') {
-    return ThinkingLevel.MINIMAL;
-  }
-  return ThinkingLevel.LOW;
-}
-
 function getGenAiClient(): GoogleGenAI | null {
   const apiKey = getGeminiApiKey();
-  if (!apiKey) return null;
+  if (!apiKey) {
+    cachedGenAiApiKey = '';
+    cachedGenAiClient = null;
+    return null;
+  }
+  if (cachedGenAiClient && cachedGenAiApiKey === apiKey) {
+    return cachedGenAiClient;
+  }
   try {
-    return new GoogleGenAI({
+    cachedGenAiClient = new GoogleGenAI({
       apiKey,
       httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
     });
+    cachedGenAiApiKey = apiKey;
+    return cachedGenAiClient;
   } catch (err) {
     console.error('[QUASAR] Gemini error:', err);
     return null;
@@ -996,9 +1031,18 @@ Behavior guidelines:
 3. Never claim you can only answer portfolio questions, never refuse benign off-topic prompts, and never paste Arnav's bio, project list, or email into unrelated replies (for example, when someone simply says "hi" or asks a coding question).
 4. If asked for a specific personal detail about Arnav that is not present in the Portfolio Context JSON, honestly say you do not have that information rather than guessing.
 5. Keep responses clean and readable without starting replies with large markdown headings (# or ##).
+6. Keep answers crisp and direct by default unless the user explicitly asks for a detailed explanation.
 
 Portfolio Context JSON (use only when asked about Arnav Singh):
 ${portfolioContextJson}`;
+}
+
+function getQuasarSystemInstruction(): string {
+  if (cachedQuasarSystemInstruction !== null) {
+    return cachedQuasarSystemInstruction;
+  }
+  cachedQuasarSystemInstruction = buildQuasarSystemInstruction(getSafePortfolioContextJson());
+  return cachedQuasarSystemInstruction;
 }
 
 function normalizeConversationContents(
@@ -1017,16 +1061,29 @@ function normalizeConversationContents(
     const rawRole = typeof item.role === 'string' ? item.role.toLowerCase() : '';
     const role = rawRole === 'assistant' || rawRole === 'model' ? 'model' : rawRole === 'user' ? 'user' : null;
     if (!role) continue;
-    contents.push({
-      role,
-      parts: [{ text: rawContent.slice(0, MAX_CHAT_MESSAGE_LENGTH) }],
-    });
+    if (contents.length === 0 && role === 'model') continue;
+
+    const text = rawContent.slice(0, MAX_CHAT_MESSAGE_LENGTH);
+    const prev = contents[contents.length - 1];
+    if (prev && prev.role === role) {
+      prev.parts = [...(prev.parts ?? []), { text }];
+    } else {
+      contents.push({
+        role,
+        parts: [{ text }],
+      });
+    }
   }
 
-  contents.push({
-    role: 'user',
-    parts: [{ text: userMsg }],
-  });
+  const prev = contents[contents.length - 1];
+  if (prev && prev.role === 'user') {
+    prev.parts = [...(prev.parts ?? []), { text: userMsg }];
+  } else {
+    contents.push({
+      role: 'user',
+      parts: [{ text: userMsg }],
+    });
+  }
 
   return contents;
 }
@@ -1052,6 +1109,11 @@ function classifyGeminiError(err: unknown): {
     err instanceof Error ? err.message : typeof raw?.message === 'string' ? raw.message : String(err);
   const lower = `${status ?? ''} ${code} ${message}`.toLowerCase();
 
+  const isInvalidKey =
+    lower.includes('api_key_invalid') ||
+    lower.includes('api key not valid') ||
+    lower.includes('permission_denied') ||
+    status === 403;
   const isNotFound =
     status === 404 ||
     lower.includes('404') ||
@@ -1070,8 +1132,8 @@ function classifyGeminiError(err: unknown): {
     lower.includes('overloaded');
 
   return {
-    shouldRetryNextModel: isNotFound || isRateLimited || isUnavailable,
-    reason: isRateLimited ? 'rate-limited' : 'upstream-error',
+    shouldRetryNextModel: !isInvalidKey && (isNotFound || isRateLimited || isUnavailable),
+    reason: isInvalidKey ? 'invalid-api-key' : isRateLimited ? 'rate-limited' : 'upstream-error',
   };
 }
 
@@ -1476,7 +1538,7 @@ app.post('/api/chat', async (req, res) => {
   const sid = ensureSession(sessionId);
   const sessionHistory = getSessionHistory(sid);
   const contents = normalizeConversationContents(userMsg, body.history, sessionHistory);
-  const systemInstruction = buildQuasarSystemInstruction(getSafePortfolioContextJson());
+  const systemInstruction = getQuasarSystemInstruction();
   saveChatMessage(sid, 'user', userMsg);
   recordEvent('quasar_chat', 'standard', null, sid);
 
@@ -1496,20 +1558,32 @@ app.post('/api/chat', async (req, res) => {
 
   let failureReason: QuasarFailureReason = 'upstream-error';
   for (const modelName of getQuasarModelsToTry()) {
+    const modelStartedAt = Date.now();
+    const abortController = new AbortController();
+    let timedOut = false;
+    const timeoutHandle = setTimeout(() => {
+      timedOut = true;
+      abortController.abort(new Error(`QUASAR model ${modelName} timed out`));
+    }, QUASAR_FIRST_CHUNK_TIMEOUT_MS);
+
     try {
       const response = await client.models.generateContent({
         model: modelName,
         contents,
         config: {
           systemInstruction,
-          maxOutputTokens: 2048,
+          maxOutputTokens: QUASAR_MAX_OUTPUT_TOKENS,
           thinkingConfig: {
-            thinkingLevel: getThinkingLevelForModel(modelName),
+            thinkingLevel: getQuasarThinkingLevel(modelName),
+            includeThoughts: false,
           },
+          abortSignal: abortController.signal,
         },
       });
       const text = (response.text || '').trim();
       if (text) {
+        const totalMs = Date.now() - modelStartedAt;
+        console.log('[QUASAR] Timing:', { model: modelName, ttftMs: totalMs, totalMs });
         saveChatMessage(sid, 'assistant', text, modelName);
         res.json({
           response: text,
@@ -1523,15 +1597,19 @@ app.post('/api/chat', async (req, res) => {
       console.error('[QUASAR] Gemini error:', err);
       const info = classifyGeminiError(err);
       failureReason = info.reason;
-      if (!info.shouldRetryNextModel) {
+      if (!timedOut && !info.shouldRetryNextModel) {
         break;
       }
+    } finally {
+      clearTimeout(timeoutHandle);
     }
   }
 
-  saveChatMessage(sid, 'assistant', QUASAR_ERROR_FALLBACK_MESSAGE, 'error-fallback');
+  const fallbackText =
+    failureReason === 'invalid-api-key' ? QUASAR_INVALID_KEY_MESSAGE : QUASAR_ERROR_FALLBACK_MESSAGE;
+  saveChatMessage(sid, 'assistant', fallbackText, 'error-fallback');
   res.json({
-    response: QUASAR_ERROR_FALLBACK_MESSAGE,
+    response: fallbackText,
     session_id: sid,
     model: 'error-fallback',
     engine: 'error-fallback',
@@ -1568,7 +1646,7 @@ app.post('/api/chat/stream', async (req, res) => {
   const sid = ensureSession(sessionId);
   const sessionHistory = getSessionHistory(sid);
   const contents = normalizeConversationContents(userMsg, body.history, sessionHistory);
-  const systemInstruction = buildQuasarSystemInstruction(getSafePortfolioContextJson());
+  const systemInstruction = getQuasarSystemInstruction();
   saveChatMessage(sid, 'user', userMsg);
   recordEvent('quasar_chat', 'stream', null, sid);
 
@@ -1577,87 +1655,193 @@ app.post('/api/chat/stream', async (req, res) => {
   res.setHeader('Connection', 'keep-alive');
   res.setHeader('X-Accel-Buffering', 'no');
   res.flushHeaders?.();
+  res.socket?.setNoDelay(true);
 
   res.write(`data: ${JSON.stringify({ type: 'meta', session_id: sid })}\n\n`);
+
+  let clientClosed = false;
+  const onClientClose = () => {
+    if (!res.writableEnded) {
+      clientClosed = true;
+    }
+  };
+  res.on('close', onClientClose);
 
   const client = getGenAiClient();
   let failureReason: QuasarFailureReason = 'missing-api-key';
 
-  if (!client) {
-    console.error('[QUASAR] Gemini error: missing GEMINI_API_KEY / GOOGLE_API_KEY');
-  } else {
-    failureReason = 'upstream-error';
-    for (const modelName of getQuasarModelsToTry()) {
-      let fullText = '';
-      try {
-        const stream = await client.models.generateContentStream({
-          model: modelName,
-          contents,
-          config: {
-            systemInstruction,
-            maxOutputTokens: 2048,
-            thinkingConfig: {
-              thinkingLevel: getThinkingLevelForModel(modelName),
-            },
-          },
-        });
-        for await (const chunk of stream) {
-          const piece = chunk.text;
-          if (piece) {
-            fullText += piece;
-            res.write(`data: ${JSON.stringify({ type: 'chunk', text: piece })}\n\n`);
+  try {
+    if (!client) {
+      console.error('[QUASAR] Gemini error: missing GEMINI_API_KEY / GOOGLE_API_KEY');
+    } else {
+      failureReason = 'upstream-error';
+      for (const modelName of getQuasarModelsToTry()) {
+        if (clientClosed || res.writableEnded) {
+          return;
+        }
+
+        const modelStartedAt = Date.now();
+        const abortController = new AbortController();
+        const onCloseAbort = () => {
+          if (!res.writableEnded) {
+            abortController.abort(new Error('Client disconnected'));
           }
-        }
-        const cleaned = fullText.trim();
-        if (cleaned) {
-          saveChatMessage(sid, 'assistant', cleaned, modelName);
-          res.write(
-            `data: ${JSON.stringify({
-              type: 'done',
+        };
+        res.on('close', onCloseAbort);
+
+        let fullText = '';
+        let streamedAnyChunk = false;
+        let firstChunkTimedOut = false;
+        let ttftMs: number | null = null;
+        let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
+
+        const firstChunkTimeoutPromise = new Promise<never>((_, reject) => {
+          timeoutHandle = setTimeout(() => {
+            if (!streamedAnyChunk) {
+              firstChunkTimedOut = true;
+              const timeoutErr = new Error(
+                `QUASAR model ${modelName} exceeded ${QUASAR_FIRST_CHUNK_TIMEOUT_MS}ms before first chunk`
+              );
+              abortController.abort(timeoutErr);
+              reject(timeoutErr);
+            }
+          }, QUASAR_FIRST_CHUNK_TIMEOUT_MS);
+        });
+        firstChunkTimeoutPromise.catch(() => {});
+
+        try {
+          const streamPromise = client.models.generateContentStream({
+            model: modelName,
+            contents,
+            config: {
+              systemInstruction,
+              maxOutputTokens: QUASAR_MAX_OUTPUT_TOKENS,
+              thinkingConfig: {
+                thinkingLevel: getQuasarThinkingLevel(modelName),
+                includeThoughts: false,
+              },
+              abortSignal: abortController.signal,
+            },
+          });
+          streamPromise.catch(() => {});
+
+          const stream = await Promise.race([streamPromise, firstChunkTimeoutPromise]);
+          const iterator = stream[Symbol.asyncIterator]();
+
+          while (true) {
+            const nextPromise = iterator.next();
+            nextPromise.catch(() => {});
+
+            const step = streamedAnyChunk
+              ? await nextPromise
+              : await Promise.race([nextPromise, firstChunkTimeoutPromise]);
+
+            if (step.done) break;
+
+            const piece = step.value.text;
+            if (piece) {
+              if (!streamedAnyChunk) {
+                streamedAnyChunk = true;
+                if (timeoutHandle) {
+                  clearTimeout(timeoutHandle);
+                  timeoutHandle = undefined;
+                }
+                ttftMs = Date.now() - modelStartedAt;
+              }
+              fullText += piece;
+              if (!clientClosed && !res.writableEnded) {
+                res.write(`data: ${JSON.stringify({ type: 'chunk', text: piece })}\n\n`);
+              }
+            }
+          }
+
+          if (timeoutHandle) {
+            clearTimeout(timeoutHandle);
+            timeoutHandle = undefined;
+          }
+
+          const cleaned = fullText.trim();
+          if (cleaned) {
+            const totalMs = Date.now() - modelStartedAt;
+            saveChatMessage(sid, 'assistant', cleaned, modelName);
+            console.log('[QUASAR] Timing:', {
               model: modelName,
-              engine: modelName,
-              session_id: sid,
-            })}\n\n`
-          );
-          res.end();
-          return;
-        }
-      } catch (err) {
-        console.error('[QUASAR] Gemini error:', err);
-        const info = classifyGeminiError(err);
-        failureReason = info.reason;
-        if (fullText.trim()) {
-          saveChatMessage(sid, 'assistant', fullText.trim(), modelName);
-          res.write(
-            `data: ${JSON.stringify({
-              type: 'done',
+              ttftMs: ttftMs ?? totalMs,
+              totalMs,
+            });
+            if (!clientClosed && !res.writableEnded) {
+              res.write(
+                `data: ${JSON.stringify({
+                  type: 'done',
+                  model: modelName,
+                  engine: modelName,
+                  session_id: sid,
+                })}\n\n`
+              );
+              res.end();
+            }
+            return;
+          }
+        } catch (err) {
+          if (clientClosed || res.writableEnded) {
+            return;
+          }
+          console.error('[QUASAR] Gemini error:', err);
+          const info = classifyGeminiError(err);
+          failureReason = info.reason;
+          if (streamedAnyChunk && fullText.trim()) {
+            const totalMs = Date.now() - modelStartedAt;
+            saveChatMessage(sid, 'assistant', fullText.trim(), modelName);
+            console.log('[QUASAR] Timing:', {
               model: modelName,
-              engine: modelName,
-              session_id: sid,
-            })}\n\n`
-          );
-          res.end();
-          return;
-        }
-        if (!info.shouldRetryNextModel) {
-          break;
+              ttftMs: ttftMs ?? totalMs,
+              totalMs,
+            });
+            res.write(
+              `data: ${JSON.stringify({
+                type: 'done',
+                model: modelName,
+                engine: modelName,
+                session_id: sid,
+              })}\n\n`
+            );
+            res.end();
+            return;
+          }
+          if (streamedAnyChunk || (!firstChunkTimedOut && !info.shouldRetryNextModel)) {
+            break;
+          }
+        } finally {
+          if (timeoutHandle) {
+            clearTimeout(timeoutHandle);
+            timeoutHandle = undefined;
+          }
+          res.off('close', onCloseAbort);
         }
       }
     }
-  }
 
-  res.write(`data: ${JSON.stringify({ type: 'chunk', text: QUASAR_ERROR_FALLBACK_MESSAGE })}\n\n`);
-  saveChatMessage(sid, 'assistant', QUASAR_ERROR_FALLBACK_MESSAGE, 'error-fallback');
-  res.write(
-    `data: ${JSON.stringify({
-      type: 'done',
-      model: 'error-fallback',
-      engine: 'error-fallback',
-      reason: failureReason,
-      session_id: sid,
-    })}\n\n`
-  );
-  res.end();
+    if (!clientClosed && !res.writableEnded) {
+      const fallbackText =
+        failureReason === 'invalid-api-key'
+          ? QUASAR_INVALID_KEY_MESSAGE
+          : QUASAR_ERROR_FALLBACK_MESSAGE;
+      res.write(`data: ${JSON.stringify({ type: 'chunk', text: fallbackText })}\n\n`);
+      saveChatMessage(sid, 'assistant', fallbackText, 'error-fallback');
+      res.write(
+        `data: ${JSON.stringify({
+          type: 'done',
+          model: 'error-fallback',
+          engine: 'error-fallback',
+          reason: failureReason,
+          session_id: sid,
+        })}\n\n`
+      );
+      res.end();
+    }
+  } finally {
+    res.off('close', onClientClose);
+  }
 });
 
 app.get('/api/chat/history/:session_id', (req, res) => {
@@ -1704,6 +1888,7 @@ app.put('/api/admin/profile', requireAdmin, (req, res) => {
   if (typeof body.internships_summary === 'string') {
     profileState.internships_summary = body.internships_summary.trim();
   }
+  invalidateQuasarContextCache();
   res.json({ status: 'updated' });
 });
 
@@ -1723,6 +1908,7 @@ app.post('/api/admin/skills', requireAdmin, (req, res) => {
     is_visible: body.is_visible !== false,
   };
   skillsState.push(row);
+  invalidateQuasarContextCache();
   res.status(201).json({ id: row.id, name: row.name, category: row.category });
 });
 
@@ -1734,6 +1920,7 @@ app.delete('/api/admin/skills/:skill_id', requireAdmin, (req, res) => {
     return;
   }
   skillsState.splice(idx, 1);
+  invalidateQuasarContextCache();
   res.json({ status: 'deleted' });
 });
 
@@ -1760,6 +1947,7 @@ app.post('/api/admin/certifications', requireAdmin, (req, res) => {
     is_visible: body.is_visible !== false,
   };
   certsState.push(row);
+  invalidateQuasarContextCache();
   res.status(201).json({ id: row.id, title: row.title, issuer: row.issuer });
 });
 
@@ -1771,6 +1959,7 @@ app.delete('/api/admin/certifications/:cert_id', requireAdmin, (req, res) => {
     return;
   }
   certsState.splice(idx, 1);
+  invalidateQuasarContextCache();
   res.json({ status: 'deleted' });
 });
 
@@ -1809,6 +1998,7 @@ app.post('/api/admin/projects', requireAdmin, (req, res) => {
     is_visible: body.is_visible !== false,
   };
   projectsState.push(row);
+  invalidateQuasarContextCache();
   res.status(201).json({ id: row.id, slug: row.slug, name: row.name });
 });
 
@@ -1820,6 +2010,7 @@ app.delete('/api/admin/projects/:project_id', requireAdmin, (req, res) => {
     return;
   }
   projectsState.splice(idx, 1);
+  invalidateQuasarContextCache();
   res.json({ status: 'deleted' });
 });
 
@@ -1853,6 +2044,7 @@ app.post('/api/admin/timeline', requireAdmin, (req, res) => {
     is_visible: body.is_visible !== false,
   };
   timelineState.push(row);
+  invalidateQuasarContextCache();
   res.status(201).json({ id: row.id, title: row.title });
 });
 
@@ -1864,6 +2056,7 @@ app.delete('/api/admin/timeline/:item_id', requireAdmin, (req, res) => {
     return;
   }
   timelineState.splice(idx, 1);
+  invalidateQuasarContextCache();
   res.json({ status: 'deleted' });
 });
 

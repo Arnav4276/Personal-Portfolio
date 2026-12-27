@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import DOMPurify from 'dompurify';
 import { marked } from 'marked';
 import {
@@ -32,6 +32,35 @@ const INITIAL_TURN: ChatTurn = {
     "System online. I am **QUASAR AI**. Ask me anything—from coding, AI/ML, math, and writing to questions about Arnav's projects, internships, certifications, skills, or how to reach him.",
 };
 
+const AssistantBubble = React.memo<{ turn: ChatTurn; isWaiting: boolean }>(
+  ({ turn, isWaiting }) => {
+    const html = useMemo(
+      () =>
+        DOMPurify.sanitize(
+          marked.parse(turn.content || (isWaiting ? '...' : ''), {
+            async: false,
+          }) as string
+        ),
+      [turn.content, isWaiting]
+    );
+
+    return (
+      <div className="bg-[#181818] text-gray-200 p-3 rounded-xl rounded-tl-none self-start max-w-[88%] border border-[#2a2a2a]">
+        <div
+          className="markdown-body leading-relaxed"
+          dangerouslySetInnerHTML={{ __html: html }}
+        />
+        {turn.model && (
+          <p className="text-[10px] code-font text-gray-500 mt-2">
+            engine: {turn.model}
+          </p>
+        )}
+      </div>
+    );
+  }
+);
+AssistantBubble.displayName = 'AssistantBubble';
+
 export const QuasarChatWidget: React.FC<QuasarChatWidgetProps> = ({ open, onToggle }) => {
   const [expanded, setExpanded] = useState(false);
   const [sessionId, setSessionId] = useState<string | null>(() =>
@@ -43,8 +72,8 @@ export const QuasarChatWidget: React.FC<QuasarChatWidgetProps> = ({ open, onTogg
   const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [turns, open]);
+    bottomRef.current?.scrollIntoView({ behavior: streaming ? 'auto' : 'smooth' });
+  }, [turns, open, streaming]);
 
   const sendPrompt = async (text: string) => {
     const trimmed = text.trim();
@@ -64,7 +93,7 @@ export const QuasarChatWidget: React.FC<QuasarChatWidgetProps> = ({ open, onTogg
 
     const historyPayload = turns
       .filter((t) => t.id !== 'welcome' && t.content.trim().length > 0 && t.model !== 'error-fallback')
-      .slice(-20)
+      .slice(-10)
       .map((t) => ({ role: t.role, content: t.content }));
 
     setTurns((prev) => [...prev, userTurn, botTurn]);
@@ -169,7 +198,7 @@ export const QuasarChatWidget: React.FC<QuasarChatWidgetProps> = ({ open, onTogg
 
           {/* Messages */}
           <div className="p-4 flex-1 overflow-y-auto flex flex-col gap-3 text-sm">
-            {turns.map((turn) => {
+            {turns.map((turn, index) => {
               if (turn.role === 'user') {
                 return (
                   <div
@@ -180,26 +209,12 @@ export const QuasarChatWidget: React.FC<QuasarChatWidgetProps> = ({ open, onTogg
                   </div>
                 );
               }
-              const html = DOMPurify.sanitize(
-                marked.parse(turn.content || (streaming ? '...' : ''), {
-                  async: false,
-                }) as string
-              );
               return (
-                <div
+                <AssistantBubble
                   key={turn.id}
-                  className="bg-[#181818] text-gray-200 p-3 rounded-xl rounded-tl-none self-start max-w-[88%] border border-[#2a2a2a]"
-                >
-                  <div
-                    className="markdown-body leading-relaxed"
-                    dangerouslySetInnerHTML={{ __html: html }}
-                  />
-                  {turn.model && (
-                    <p className="text-[10px] code-font text-gray-500 mt-2">
-                      engine: {turn.model}
-                    </p>
-                  )}
-                </div>
+                  turn={turn}
+                  isWaiting={streaming && index === turns.length - 1}
+                />
               );
             })}
 

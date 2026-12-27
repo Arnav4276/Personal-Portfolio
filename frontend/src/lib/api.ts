@@ -499,7 +499,7 @@ export async function streamQuasarChat(
       body: JSON.stringify({
         message,
         session_id: sid,
-        history: history.slice(-20),
+        history: history.slice(-10),
       }),
     });
 
@@ -525,17 +525,10 @@ export async function streamQuasarChat(
       let buffer = '';
       let receivedDone = false;
 
-      while (true) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const parts = buffer.split('\n\n');
-        buffer = parts.pop() || '';
-
-        for (const part of parts) {
-          const line = part.split('\n').find((l) => l.startsWith('data: '));
-          if (!line) continue;
-          const jsonStr = line.slice(6).trim();
+      const processSseFrame = (part: string) => {
+        for (const rawLine of part.split(/\r?\n/)) {
+          if (!rawLine.startsWith('data:')) continue;
+          const jsonStr = rawLine.slice(5).trim();
           if (!jsonStr) continue;
           try {
             const event = JSON.parse(jsonStr);
@@ -557,6 +550,24 @@ export async function streamQuasarChat(
             // Ignore malformed SSE chunks
           }
         }
+      };
+
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) {
+          buffer += decoder.decode();
+          break;
+        }
+        buffer += decoder.decode(value, { stream: true });
+        const parts = buffer.split(/\r?\n\r?\n/);
+        buffer = parts.pop() || '';
+        for (const part of parts) {
+          processSseFrame(part);
+        }
+      }
+
+      if (buffer.trim()) {
+        processSseFrame(buffer);
       }
 
       if (!receivedDone) {
