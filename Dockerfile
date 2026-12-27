@@ -15,7 +15,7 @@ FROM node:22-alpine
 WORKDIR /app
 
 ENV NODE_ENV=production \
-    PORT=3000
+    PORT=7860
 
 COPY package.json ./
 RUN npm install --omit=dev
@@ -25,5 +25,7 @@ COPY data ./data
 COPY static ./static
 COPY --from=builder /app/frontend/dist ./frontend/dist
 
-EXPOSE 3000
+RUN chmod -R a+rX /app
+
+EXPOSE 7860
 CMD ["node", "server.ts"]

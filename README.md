@@ -1,3 +1,13 @@
+---
+title: Arnav Singh Portfolio
+emoji: 🚀
+colorFrom: red
+colorTo: gray
+sdk: docker
+app_port: 7860
+pinned: false
+---
+
 <div align="center">
 
 <!-- Animated Header Banner -->
@@ -18,7 +28,7 @@
   <img src="https://img.shields.io/badge/Express-5-000000?style=for-the-badge&logo=express&logoColor=white" alt="Express 5" />
   <img src="https://img.shields.io/badge/Tailwind_CSS-v4-0F172A?style=for-the-badge&logo=tailwindcss&logoColor=38BDF8" alt="Tailwind CSS v4" />
   <img src="https://img.shields.io/badge/Gemini_AI-QUASAR-8E75B2?style=for-the-badge&logo=googlegemini&logoColor=white" alt="Google Gemini AI" />
-  <img src="https://img.shields.io/badge/Render-Ready-46E3B7?style=for-the-badge&logo=render&logoColor=black" alt="Render Ready" />
+  <img src="https://img.shields.io/badge/HF_Spaces-Docker_Ready-FFD21E?style=for-the-badge&logo=huggingface&logoColor=black" alt="Hugging Face Spaces Ready" />
 </p>
 
 <!-- Quick Jump Bar -->
@@ -156,29 +166,30 @@ flowchart LR
 
 ---
 
-## ☁️ Deploy on Render
+## ☁️ Deploy Free (No Card) on Hugging Face Spaces
 
-This repository is pre-configured via `render.yaml` to deploy both frontend and backend together on **one live URL**.
+This repository includes a Docker configuration (`Dockerfile` + `app_port: 7860`) ready to run both the frontend and backend together on **Hugging Face Spaces** for free without a credit card:
 
-1. Push your repository to **GitHub**.
-2. In the [Render Dashboard](https://dashboard.render.com/), choose **New -> Blueprint** and select this repository *(or create a **Web Service** manually with Node.js runtime)*.
-3. Ensure these build & start settings (already set in `render.yaml`):
-   - **Build Command:** `npm install --include=dev && npm run build`
-   - **Start Command:** `npm start`
-   - **Health Check Path:** `/api/health`
-4. Add optional environment secrets under **Environment**:
+1. Create a free Space at [huggingface.co/new-space](https://huggingface.co/new-space) with **SDK = Docker** and **CPU Basic (Free)**.
+2. Push this repository to your Space Git remote (with your Hugging Face **Access Token** as password):
+   ```bash
+   git push https://huggingface.co/spaces/<YOUR_HF_USERNAME>/<YOUR_SPACE_NAME> main
+   ```
+3. Add optional secrets under **Settings → Variables and secrets**:
    - `GEMINI_API_KEY` *(enables live Gemini responses in QUASAR Chat)*
    - `ADMIN_PASSWORD` *(enables `/admin` Owner Studio)*
    - `GITHUB_TOKEN` *(higher GitHub API rate limits for live repository/contribution sync)*
    - `CONTACT_WEBHOOK_URL` / `CONTACT_TO_EMAIL` *(optional contact notifications)*
 
 <details>
-<summary><strong>Alternative: Deploy with Docker</strong></summary>
+<summary><strong>Alternative: Render / Local Docker Container</strong></summary>
 
 ```bash
 docker build -t arnav-portfolio .
-docker run -p 3000:3000 --env-file .env arnav-portfolio
+docker run -p 7860:7860 --env-file .env arnav-portfolio
 ```
+
+Or deploy on Render (`render.yaml` included) with `npm install --include=dev && npm run build` and `npm start`.
 
 </details>
 
