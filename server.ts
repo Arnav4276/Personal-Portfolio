@@ -48,9 +48,32 @@ const CORS_ORIGINS = (process.env.CORS_ORIGINS || '')
   .map((s) => s.trim())
   .filter(Boolean);
 
+function sanitizeEnvKey(raw: string | undefined): string {
+  return (raw || '').trim().replace(/^['"]|['"]$/g, '').trim();
+}
+
+type GeminiKeySource = 'GOOGLE_API_KEY' | 'GEMINI_API_KEY';
+
+function getGeminiApiKeyCandidates(): { source: GeminiKeySource; apiKey: string }[] {
+  const candidates: { source: GeminiKeySource; apiKey: string }[] = [];
+  const seen = new Set<string>();
+
+  const customGoogleKey = sanitizeEnvKey(process.env.GOOGLE_API_KEY);
+  if (customGoogleKey) {
+    seen.add(customGoogleKey);
+    candidates.push({ source: 'GOOGLE_API_KEY', apiKey: customGoogleKey });
+  }
+
+  const defaultGeminiKey = sanitizeEnvKey(process.env.GEMINI_API_KEY);
+  if (defaultGeminiKey && !seen.has(defaultGeminiKey)) {
+    candidates.push({ source: 'GEMINI_API_KEY', apiKey: defaultGeminiKey });
+  }
+
+  return candidates;
+}
+
 function getGeminiApiKey(): string {
-  const raw = (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim();
-  return raw.replace(/^['"]|['"]$/g, '').trim();
+  return getGeminiApiKeyCandidates()[0]?.apiKey || '';
 }
 
 interface SeedPersonal {
@@ -911,8 +934,7 @@ const CHAT_RATE_LIMIT_MAX = 20;
 const CHAT_RATE_LIMIT_WINDOW_MS = 60_000;
 const chatRateLimits = new Map<string, number[]>();
 
-let cachedGenAiApiKey = '';
-let cachedGenAiClient: GoogleGenAI | null = null;
+const cachedGenAiClients = new Map<string, GoogleGenAI>();
 
 type QuasarFailureReason =
   | 'missing-api-key'
@@ -972,23 +994,20 @@ function getQuasarModelsToTry(): string[] {
   return Array.from(new Set([configured, ...FALLBACK_MODELS]));
 }
 
-function getGenAiClient(): GoogleGenAI | null {
-  const apiKey = getGeminiApiKey();
-  if (!apiKey) {
-    cachedGenAiApiKey = '';
-    cachedGenAiClient = null;
-    return null;
-  }
-  if (cachedGenAiClient && cachedGenAiApiKey === apiKey) {
-    return cachedGenAiClient;
+function getGenAiClientForKey(apiKey: string): GoogleGenAI | null {
+  if (!apiKey) return null;
+  const keyHash = crypto.createHash('sha256').update(apiKey).digest('hex');
+  const cached = cachedGenAiClients.get(keyHash);
+  if (cached) {
+    return cached;
   }
   try {
-    cachedGenAiClient = new GoogleGenAI({
+    const client = new GoogleGenAI({
       apiKey,
       httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
     });
-    cachedGenAiApiKey = apiKey;
-    return cachedGenAiClient;
+    cachedGenAiClients.set(keyHash, client);
+    return client;
   } catch (err) {
     console.error('[QUASAR] Gemini error:', err);
     return null;
@@ -1090,6 +1109,7 @@ function normalizeConversationContents(
 
 function classifyGeminiError(err: unknown): {
   shouldRetryNextModel: boolean;
+  shouldFailoverKey: boolean;
   reason: QuasarFailureReason;
 } {
   const raw = isRecord(err) ? err : null;
@@ -1133,6 +1153,7 @@ function classifyGeminiError(err: unknown): {
 
   return {
     shouldRetryNextModel: !isInvalidKey && (isNotFound || isRateLimited || isUnavailable),
+    shouldFailoverKey: isInvalidKey || isRateLimited || isUnavailable,
     reason: isInvalidKey ? 'invalid-api-key' : isRateLimited ? 'rate-limited' : 'upstream-error',
   };
 }
@@ -1542,9 +1563,9 @@ app.post('/api/chat', async (req, res) => {
   saveChatMessage(sid, 'user', userMsg);
   recordEvent('quasar_chat', 'standard', null, sid);
 
-  const client = getGenAiClient();
-  if (!client) {
-    console.error('[QUASAR] Gemini error: missing GEMINI_API_KEY / GOOGLE_API_KEY');
+  const keyCandidates = getGeminiApiKeyCandidates();
+  if (keyCandidates.length === 0) {
+    console.error('[QUASAR] Gemini error: missing GOOGLE_API_KEY / GEMINI_API_KEY');
     saveChatMessage(sid, 'assistant', QUASAR_ERROR_FALLBACK_MESSAGE, 'error-fallback');
     res.json({
       response: QUASAR_ERROR_FALLBACK_MESSAGE,
@@ -1557,51 +1578,74 @@ app.post('/api/chat', async (req, res) => {
   }
 
   let failureReason: QuasarFailureReason = 'upstream-error';
-  for (const modelName of getQuasarModelsToTry()) {
-    const modelStartedAt = Date.now();
-    const abortController = new AbortController();
-    let timedOut = false;
-    const timeoutHandle = setTimeout(() => {
-      timedOut = true;
-      abortController.abort(new Error(`QUASAR model ${modelName} timed out`));
-    }, QUASAR_FIRST_CHUNK_TIMEOUT_MS);
+  let stopAllAttempts = false;
 
-    try {
-      const response = await client.models.generateContent({
-        model: modelName,
-        contents,
-        config: {
-          systemInstruction,
-          maxOutputTokens: QUASAR_MAX_OUTPUT_TOKENS,
-          thinkingConfig: {
-            thinkingLevel: getQuasarThinkingLevel(modelName),
-            includeThoughts: false,
-          },
-          abortSignal: abortController.signal,
-        },
-      });
-      const text = (response.text || '').trim();
-      if (text) {
-        const totalMs = Date.now() - modelStartedAt;
-        console.log('[QUASAR] Timing:', { model: modelName, ttftMs: totalMs, totalMs });
-        saveChatMessage(sid, 'assistant', text, modelName);
-        res.json({
-          response: text,
-          session_id: sid,
+  for (let keyIdx = 0; keyIdx < keyCandidates.length && !stopAllAttempts; keyIdx++) {
+    const keyCandidate = keyCandidates[keyIdx];
+    const hasNextKey = keyIdx < keyCandidates.length - 1;
+    const client = getGenAiClientForKey(keyCandidate.apiKey);
+    if (!client) continue;
+
+    for (const modelName of getQuasarModelsToTry()) {
+      const modelStartedAt = Date.now();
+      const abortController = new AbortController();
+      let timedOut = false;
+      const timeoutHandle = setTimeout(() => {
+        timedOut = true;
+        abortController.abort(new Error(`QUASAR model ${modelName} timed out`));
+      }, QUASAR_FIRST_CHUNK_TIMEOUT_MS);
+
+      try {
+        const response = await client.models.generateContent({
           model: modelName,
-          engine: modelName,
+          contents,
+          config: {
+            systemInstruction,
+            maxOutputTokens: QUASAR_MAX_OUTPUT_TOKENS,
+            thinkingConfig: {
+              thinkingLevel: getQuasarThinkingLevel(modelName),
+              includeThoughts: false,
+            },
+            abortSignal: abortController.signal,
+          },
         });
-        return;
+        const text = (response.text || '').trim();
+        if (text) {
+          const totalMs = Date.now() - modelStartedAt;
+          console.log('[QUASAR] Timing:', {
+            model: modelName,
+            keySource: keyCandidate.source,
+            ttftMs: totalMs,
+            totalMs,
+          });
+          saveChatMessage(sid, 'assistant', text, modelName);
+          res.json({
+            response: text,
+            session_id: sid,
+            model: modelName,
+            engine: modelName,
+          });
+          return;
+        }
+      } catch (err) {
+        console.error('[QUASAR] Gemini error:', err);
+        const info = classifyGeminiError(err);
+        failureReason = info.reason;
+        if (hasNextKey && info.shouldFailoverKey) {
+          console.warn('[QUASAR] Failing over API key:', {
+            from: keyCandidate.source,
+            reason: info.reason,
+            model: modelName,
+          });
+          break;
+        }
+        if (!timedOut && !info.shouldRetryNextModel) {
+          stopAllAttempts = true;
+          break;
+        }
+      } finally {
+        clearTimeout(timeoutHandle);
       }
-    } catch (err) {
-      console.error('[QUASAR] Gemini error:', err);
-      const info = classifyGeminiError(err);
-      failureReason = info.reason;
-      if (!timedOut && !info.shouldRetryNextModel) {
-        break;
-      }
-    } finally {
-      clearTimeout(timeoutHandle);
     }
   }
 
@@ -1667,109 +1711,146 @@ app.post('/api/chat/stream', async (req, res) => {
   };
   res.on('close', onClientClose);
 
-  const client = getGenAiClient();
+  const keyCandidates = getGeminiApiKeyCandidates();
   let failureReason: QuasarFailureReason = 'missing-api-key';
 
   try {
-    if (!client) {
-      console.error('[QUASAR] Gemini error: missing GEMINI_API_KEY / GOOGLE_API_KEY');
+    if (keyCandidates.length === 0) {
+      console.error('[QUASAR] Gemini error: missing GOOGLE_API_KEY / GEMINI_API_KEY');
     } else {
       failureReason = 'upstream-error';
-      for (const modelName of getQuasarModelsToTry()) {
-        if (clientClosed || res.writableEnded) {
-          return;
-        }
+      let stopAllAttempts = false;
 
-        const modelStartedAt = Date.now();
-        const abortController = new AbortController();
-        const onCloseAbort = () => {
-          if (!res.writableEnded) {
-            abortController.abort(new Error('Client disconnected'));
+      for (let keyIdx = 0; keyIdx < keyCandidates.length && !stopAllAttempts; keyIdx++) {
+        const keyCandidate = keyCandidates[keyIdx];
+        const hasNextKey = keyIdx < keyCandidates.length - 1;
+        const client = getGenAiClientForKey(keyCandidate.apiKey);
+        if (!client) continue;
+
+        for (const modelName of getQuasarModelsToTry()) {
+          if (clientClosed || res.writableEnded) {
+            return;
           }
-        };
-        res.on('close', onCloseAbort);
 
-        let fullText = '';
-        let streamedAnyChunk = false;
-        let firstChunkTimedOut = false;
-        let ttftMs: number | null = null;
-        let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
-
-        const firstChunkTimeoutPromise = new Promise<never>((_, reject) => {
-          timeoutHandle = setTimeout(() => {
-            if (!streamedAnyChunk) {
-              firstChunkTimedOut = true;
-              const timeoutErr = new Error(
-                `QUASAR model ${modelName} exceeded ${QUASAR_FIRST_CHUNK_TIMEOUT_MS}ms before first chunk`
-              );
-              abortController.abort(timeoutErr);
-              reject(timeoutErr);
+          const modelStartedAt = Date.now();
+          const abortController = new AbortController();
+          const onCloseAbort = () => {
+            if (!res.writableEnded) {
+              abortController.abort(new Error('Client disconnected'));
             }
-          }, QUASAR_FIRST_CHUNK_TIMEOUT_MS);
-        });
-        firstChunkTimeoutPromise.catch(() => {});
+          };
+          res.on('close', onCloseAbort);
 
-        try {
-          const streamPromise = client.models.generateContentStream({
-            model: modelName,
-            contents,
-            config: {
-              systemInstruction,
-              maxOutputTokens: QUASAR_MAX_OUTPUT_TOKENS,
-              thinkingConfig: {
-                thinkingLevel: getQuasarThinkingLevel(modelName),
-                includeThoughts: false,
-              },
-              abortSignal: abortController.signal,
-            },
-          });
-          streamPromise.catch(() => {});
+          let fullText = '';
+          let streamedAnyChunk = false;
+          let firstChunkTimedOut = false;
+          let ttftMs: number | null = null;
+          let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
 
-          const stream = await Promise.race([streamPromise, firstChunkTimeoutPromise]);
-          const iterator = stream[Symbol.asyncIterator]();
-
-          while (true) {
-            const nextPromise = iterator.next();
-            nextPromise.catch(() => {});
-
-            const step = streamedAnyChunk
-              ? await nextPromise
-              : await Promise.race([nextPromise, firstChunkTimeoutPromise]);
-
-            if (step.done) break;
-
-            const piece = step.value.text;
-            if (piece) {
+          const firstChunkTimeoutPromise = new Promise<never>((_, reject) => {
+            timeoutHandle = setTimeout(() => {
               if (!streamedAnyChunk) {
-                streamedAnyChunk = true;
-                if (timeoutHandle) {
-                  clearTimeout(timeoutHandle);
-                  timeoutHandle = undefined;
-                }
-                ttftMs = Date.now() - modelStartedAt;
+                firstChunkTimedOut = true;
+                const timeoutErr = new Error(
+                  `QUASAR model ${modelName} exceeded ${QUASAR_FIRST_CHUNK_TIMEOUT_MS}ms before first chunk`
+                );
+                abortController.abort(timeoutErr);
+                reject(timeoutErr);
               }
-              fullText += piece;
-              if (!clientClosed && !res.writableEnded) {
-                res.write(`data: ${JSON.stringify({ type: 'chunk', text: piece })}\n\n`);
+            }, QUASAR_FIRST_CHUNK_TIMEOUT_MS);
+          });
+          firstChunkTimeoutPromise.catch(() => {});
+
+          try {
+            const streamPromise = client.models.generateContentStream({
+              model: modelName,
+              contents,
+              config: {
+                systemInstruction,
+                maxOutputTokens: QUASAR_MAX_OUTPUT_TOKENS,
+                thinkingConfig: {
+                  thinkingLevel: getQuasarThinkingLevel(modelName),
+                  includeThoughts: false,
+                },
+                abortSignal: abortController.signal,
+              },
+            });
+            streamPromise.catch(() => {});
+
+            const stream = await Promise.race([streamPromise, firstChunkTimeoutPromise]);
+            const iterator = stream[Symbol.asyncIterator]();
+
+            while (true) {
+              const nextPromise = iterator.next();
+              nextPromise.catch(() => {});
+
+              const step = streamedAnyChunk
+                ? await nextPromise
+                : await Promise.race([nextPromise, firstChunkTimeoutPromise]);
+
+              if (step.done) break;
+
+              const piece = step.value.text;
+              if (piece) {
+                if (!streamedAnyChunk) {
+                  streamedAnyChunk = true;
+                  if (timeoutHandle) {
+                    clearTimeout(timeoutHandle);
+                    timeoutHandle = undefined;
+                  }
+                  ttftMs = Date.now() - modelStartedAt;
+                }
+                fullText += piece;
+                if (!clientClosed && !res.writableEnded) {
+                  res.write(`data: ${JSON.stringify({ type: 'chunk', text: piece })}\n\n`);
+                }
               }
             }
-          }
 
-          if (timeoutHandle) {
-            clearTimeout(timeoutHandle);
-            timeoutHandle = undefined;
-          }
+            if (timeoutHandle) {
+              clearTimeout(timeoutHandle);
+              timeoutHandle = undefined;
+            }
 
-          const cleaned = fullText.trim();
-          if (cleaned) {
-            const totalMs = Date.now() - modelStartedAt;
-            saveChatMessage(sid, 'assistant', cleaned, modelName);
-            console.log('[QUASAR] Timing:', {
-              model: modelName,
-              ttftMs: ttftMs ?? totalMs,
-              totalMs,
-            });
-            if (!clientClosed && !res.writableEnded) {
+            const cleaned = fullText.trim();
+            if (cleaned) {
+              const totalMs = Date.now() - modelStartedAt;
+              saveChatMessage(sid, 'assistant', cleaned, modelName);
+              console.log('[QUASAR] Timing:', {
+                model: modelName,
+                keySource: keyCandidate.source,
+                ttftMs: ttftMs ?? totalMs,
+                totalMs,
+              });
+              if (!clientClosed && !res.writableEnded) {
+                res.write(
+                  `data: ${JSON.stringify({
+                    type: 'done',
+                    model: modelName,
+                    engine: modelName,
+                    session_id: sid,
+                  })}\n\n`
+                );
+                res.end();
+              }
+              return;
+            }
+          } catch (err) {
+            if (clientClosed || res.writableEnded) {
+              return;
+            }
+            console.error('[QUASAR] Gemini error:', err);
+            const info = classifyGeminiError(err);
+            failureReason = info.reason;
+            if (streamedAnyChunk && fullText.trim()) {
+              const totalMs = Date.now() - modelStartedAt;
+              saveChatMessage(sid, 'assistant', fullText.trim(), modelName);
+              console.log('[QUASAR] Timing:', {
+                model: modelName,
+                keySource: keyCandidate.source,
+                ttftMs: ttftMs ?? totalMs,
+                totalMs,
+              });
               res.write(
                 `data: ${JSON.stringify({
                   type: 'done',
@@ -1779,44 +1860,31 @@ app.post('/api/chat/stream', async (req, res) => {
                 })}\n\n`
               );
               res.end();
+              return;
             }
-            return;
-          }
-        } catch (err) {
-          if (clientClosed || res.writableEnded) {
-            return;
-          }
-          console.error('[QUASAR] Gemini error:', err);
-          const info = classifyGeminiError(err);
-          failureReason = info.reason;
-          if (streamedAnyChunk && fullText.trim()) {
-            const totalMs = Date.now() - modelStartedAt;
-            saveChatMessage(sid, 'assistant', fullText.trim(), modelName);
-            console.log('[QUASAR] Timing:', {
-              model: modelName,
-              ttftMs: ttftMs ?? totalMs,
-              totalMs,
-            });
-            res.write(
-              `data: ${JSON.stringify({
-                type: 'done',
+            if (streamedAnyChunk) {
+              stopAllAttempts = true;
+              break;
+            }
+            if (hasNextKey && info.shouldFailoverKey) {
+              console.warn('[QUASAR] Failing over API key:', {
+                from: keyCandidate.source,
+                reason: info.reason,
                 model: modelName,
-                engine: modelName,
-                session_id: sid,
-              })}\n\n`
-            );
-            res.end();
-            return;
+              });
+              break;
+            }
+            if (!firstChunkTimedOut && !info.shouldRetryNextModel) {
+              stopAllAttempts = true;
+              break;
+            }
+          } finally {
+            if (timeoutHandle) {
+              clearTimeout(timeoutHandle);
+              timeoutHandle = undefined;
+            }
+            res.off('close', onCloseAbort);
           }
-          if (streamedAnyChunk || (!firstChunkTimedOut && !info.shouldRetryNextModel)) {
-            break;
-          }
-        } finally {
-          if (timeoutHandle) {
-            clearTimeout(timeoutHandle);
-            timeoutHandle = undefined;
-          }
-          res.off('close', onCloseAbort);
         }
       }
     }
