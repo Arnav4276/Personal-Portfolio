@@ -155,6 +155,7 @@
       "name": "Chronicle--The-Blog-Post-Website",
       "desc": "Modern blog platform to showcase articles in a sleek environment.",
       "repo": "https://github.com/Arnav4276/Chronicle--The-Blog-Post-Website",
+      "live_url": "https://chronicle-the-blog-post-website-nine.vercel.app/",
       "domain": "Web Development",
       "tags": ["Web Development", "Frontend", "Full-Stack"]
     },
