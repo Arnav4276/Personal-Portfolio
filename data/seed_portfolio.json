@@ -138,6 +138,7 @@
       "name": "QUASAR--The_AI_Chat_Bot",
       "desc": "Interactive AI conversational interface built using Python and Chainlit.",
       "repo": "https://github.com/Arnav4276/QUASAR--The_AI_Chat_Bot",
+      "live_url": "https://quasar-theaichatbot.vercel.app/",
       "domain": "Generative AI",
       "tags": ["Python", "Chainlit", "Generative AI"]
     },
