@@ -132,7 +132,7 @@ flowchart LR
 | **02** | **AI Portfolio Generator** | Generative AI | `Python` · `Flask` · `Gemini API` · `Jinja2` | [GitHub](https://github.com/Arnav4276/AI-Portfolio-Generator) · [Live](https://ai-portfolio-generator-six-chi.vercel.app/) |
 | **03** | **DevSecOps Alert Noise Reduction & Patching** | Cybersecurity | `FastAPI` · `Gemini API` · `Bandit` · `Semgrep` · `Next.js` | [GitHub](https://github.com/Arnav4276/AIML-MINI-PROJECT) · [Live](https://miniproject22-27521.firebaseapp.com/) |
 | **04** | **Sales Dashboard** | Data Analytics | `Python` · `Streamlit` · `Plotly` · `PostgreSQL` | [GitHub](https://github.com/Arnav4276/Sales-Dashboard) |
-| **05** | **Decode Labs Career Predictor** | Machine Learning | `Python` · `ML` · `Web Dev` | [GitHub](https://github.com/Arnav4276/Decode-Labs-Career-Predictor) |
+| **05** | **Apsidal - The Career Predictor** | Machine Learning | `Python` · `ML` · `Web Dev` | [GitHub](https://github.com/Arnav4276/Decode-Labs-Career-Predictor) · [Live](https://apsidal.vercel.app/) |
 | **06** | **Decode Labs Iris Classifier** | Machine Learning | `Python` · `EDA` · `Data Science` | [GitHub](https://github.com/Arnav4276/Decode-Labs-Iris-Classifier) |
 | **07** | **Chronicle — Blog Platform** | Web Development | `Frontend` · `Full-Stack` | [GitHub](https://github.com/Arnav4276/Chronicle--The-Blog-Post-Website) |
 | **08** | **Scientific Desktop Calculator** | Software Engineering | `Python` · `Desktop UI` | [GitHub](https://github.com/Arnav4276/Scientific-Desktop-Calculator) |
@@ -149,7 +149,7 @@ flowchart LR
 - **06/2026 – 07/2026 · Python Developer Intern @ Pinnacle Labs**
   - Collaborated in a startup engineering environment building **Scientific Desktop Calculator App** and **Chronicle — The Blog Post Website**.
 - **06/2026 – 07/2026 · Artificial Intelligence Intern @ Decode Labs**
-  - Bridged academic ML theory to production problem-solving by building **QUASAR — The AI Chatbot**, **Iris Dataset Classifier**, and **Career Predictor**.
+  - Bridged academic ML theory to production problem-solving by building **QUASAR — The AI Chatbot**, **Iris Dataset Classifier**, and **Apsidal - The Career Predictor**.
 - **01/2025 – 12/2029 · B.Tech CS (AIML) @ GLA University, Mathura**
   - Merging technical rigour across Python, C, SQL, and ML with human-centric design thinking.
 - **01/2021 – 12/2025 · High Schooling & Intermediate @ Sunbeam English School Bhagwanpur**

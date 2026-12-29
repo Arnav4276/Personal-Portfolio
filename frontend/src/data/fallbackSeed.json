@@ -144,9 +144,10 @@
     },
     {
       "slug": "decode-labs-career-predictor",
-      "name": "Decode-Labs-Career-Predictor",
+      "name": "Apsidal - The Career Predictor",
       "desc": "Advanced machine-learning-powered web app for career trajectories.",
       "repo": "https://github.com/Arnav4276/Decode-Labs-Career-Predictor",
+      "live_url": "https://apsidal.vercel.app/",
       "domain": "Machine Learning",
       "tags": ["Python", "Machine Learning", "Web Development"]
     },
@@ -232,7 +233,7 @@
       "projects": [
         "QUASAR - The AI Chatbot",
         "Iris Dataset Classifier",
-        "Career Predictor"
+        "Apsidal - The Career Predictor"
       ]
     },
     {
