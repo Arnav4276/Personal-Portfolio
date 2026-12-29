@@ -172,6 +172,7 @@
       "name": "Scientific-Desktop-Calculator",
       "desc": "A powerful, feature-rich, and visually stunning desktop calculator application.",
       "repo": "https://github.com/Arnav4276/Scientific-Desktop-Calculator",
+      "live_url": "https://scientific-desktop-calculator.vercel.app/",
       "domain": "Software Engineering",
       "tags": ["Python", "Desktop UI"]
     },
